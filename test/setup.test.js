@@ -27,7 +27,8 @@ const setup = load("Setup.js", [
   "keyConflict",
   "missingBinds",
   "orphanedWorkspaces",
-  "reservedKeys"
+  "reservedKeys",
+  "blockedKeys"
 ])
 
 let failed = 0
@@ -167,6 +168,7 @@ check(setup.keyConflict(binds, "code:87", ["other"]).kind === "other", "binds of
 check(setup.keyConflict(binds, "code:13", []).kind === "none", "a free key has no conflict")
 check(setup.keyConflict(binds, "code:25", []).kind === "other" && setup.keyConflict(binds, "code:25", []).description === "Close window", "a code matches a bind that names the same key (W)")
 check(setup.keyConflict(binds, "code:36", []).description === "Terminal", "Enter matches a RETURN bind")
+check(setup.keyConflict([{ modmask: 64, keycode: 40, submap: "resize", description: "Grow" }], "code:40", []).kind === "none", "a bind inside a submap is not a conflict")
 check(setup.keyConflict(binds, "F5", []).kind === "other", "a named key is matched by name")
 check(setup.keyConflict(binds, "code:87", ["web"]).kind === "none" && setup.keyConflict([{ modmask: 64, keycode: 40, description: "Switch to workspace 3" }], "code:40", []).kind === "other", "stock workspace binds only count as replaceable on the top row")
 
@@ -201,6 +203,15 @@ const takenR = setup.setRowKey(draftedR, 0, 0, "code:88", reservedR)
 check(!takenR.ok && takenR.error === "keyInUse" && takenR.name === "away", "a connected screen cannot take an unplugged screen's key")
 check(setup.setRowKey(draftedR, 0, 0, "code:88").ok === true, "without reserved keys the same key is accepted (old behaviour)")
 check(setup.rowKey([{ workspaces: [{ name: "x", key: "" }] }], 0, 0, { "code:87": "a" }) === "code:88", "rowKey skips keys that an unplugged screen holds")
+
+// ---- Keys the panel fills in must skip binds that are already taken --------
+const numpadBinds = [{ modmask: 64, keycode: 87, description: "My launcher" }]
+const blocked = setup.blockedKeys(numpadBinds, [])
+check(blocked["code:87"] === "My launcher" && Object.keys(blocked).length === 1, "blockedKeys lists numpad keys another bind uses")
+check(Object.keys(setup.blockedKeys(numpadBinds, [])).length === 1 && Object.keys(setup.blockedKeys([{ modmask: 64, keycode: 87, description: "Workspace web" }], ["web"])).length === 0, "Berth's own numpad binds are not blocked")
+check(setup.rowKey([{ workspaces: [{ name: "x", key: "" }] }], 0, 0, blocked) === "code:88", "the displayed key skips a blocked numpad key")
+const filled = setup.save([{ connector: "DP-1", model: "Wide", serial: "000", homeIndex: 0, workspaces: [{ name: "a" }, { name: "b" }] }], [], [], layout.matches, blocked)
+check(filled.ok && filled.layout.screens[0].workspaces[0].key === "code:88" && filled.layout.screens[0].workspaces[1].key === "code:89", "save fills keys while skipping a blocked key")
 
 if (failed) {
   console.error(failed + " failed")

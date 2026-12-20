@@ -344,8 +344,9 @@ function screenFromEntry(entry) {
   return screen
 }
 
-function fillKeys(screens) {
+function fillKeys(screens, blocked) {
   var used = {}
+  if (blocked) for (var held in blocked) used[held] = true
   for (var s = 0; s < screens.length; s++) {
     var rows = screens[s].workspaces
     for (var i = 0; i < rows.length; i++) {
@@ -389,7 +390,7 @@ function uncoveredEntries(previousEntries, sections, monitors, matches) {
   return kept
 }
 
-function save(sections, previousEntries, monitors, matches) {
+function save(sections, previousEntries, monitors, matches, blocked) {
   var screens = []
   var seen = {}
   var duplicate = ""
@@ -449,7 +450,7 @@ function save(sections, previousEntries, monitors, matches) {
   if (screens.length > MAX_SCREENS) {
     return { ok: false, error: "tooManyScreens", max: MAX_SCREENS }
   }
-  return { ok: true, layout: { screens: fillKeys(screens) } }
+  return { ok: true, layout: { screens: fillKeys(screens, blocked) } }
 }
 
 // ---- Live Hyprland binds (from `hyprctl -j binds`) -------------------------
@@ -515,6 +516,8 @@ function keyConflict(binds, key, berthNames) {
     var bind = binds[i]
     var mods = Number(bind.modmask)
     if (mods !== 64 && mods !== 65 && mods !== 73) continue
+    // A bind inside a submap only answers while that submap is active.
+    if (bind.submap) continue
     if (!bindMatchesKey(bind, key)) continue
     var description = String(bind.description || bind.dispatcher || "")
     if (isBerthBind(description, berthNames)) continue
@@ -585,4 +588,15 @@ function orphanedWorkspaces(baseline, sections, clients) {
     if (counts[old]) orphans.push({ name: old, count: counts[old] })
   }
   return orphans
+}
+
+// The numpad keys that another live bind already answers, { key: description }.
+// Berth fills keys in from this pool, so it must pass over these.
+function blockedKeys(binds, berthNames) {
+  var blocked = {}
+  for (var i = 0; i < numpadKeys.length; i++) {
+    var conflict = keyConflict(binds, numpadKeys[i].key, berthNames)
+    if (conflict.kind === "other") blocked[numpadKeys[i].key] = conflict.description
+  }
+  return blocked
 }

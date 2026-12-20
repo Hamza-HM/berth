@@ -8,6 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "Layout.js" as Layout
 import "Setup.js" as Setup
+import "Exclusive.js" as Exclusive
 
 Panel {
   id: root
@@ -45,7 +46,11 @@ Panel {
   // Keys held by screens that are not connected right now.
   readonly property var reservedKeyMap: {
     var bump = editRevision
-    return Setup.reservedKeys(Layout.normalize({ screens: layoutScreens }), sections, liveMonitors(), Layout.matches)
+    var held = Setup.reservedKeys(Layout.normalize({ screens: layoutScreens }), sections, liveMonitors(), Layout.matches)
+    // Keys the panel would fill in by itself must not land on another bind.
+    var taken = Setup.blockedKeys(liveBinds, berthNames())
+    for (var key in taken) if (!(key in held)) held[key] = taken[key]
+    return held
   }
 
   Commons.Translations {
@@ -79,7 +84,12 @@ Panel {
   }
 
   onOpenedChanged: {
-    if (!opened) activeInputCount = 0
+    if (opened) {
+      Exclusive.claim(root)
+    } else {
+      activeInputCount = 0
+      Exclusive.release(root)
+    }
   }
 
   function formatKeyLabel(key) {
@@ -202,7 +212,7 @@ Panel {
 
   function commit() {
     if (saving || layoutWrite.running || clientsProc.running) return
-    var result = Setup.save(sections, Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
+    var result = Setup.save(sections, Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches, Setup.blockedKeys(liveBinds, berthNames()))
     if (!result.ok) {
       showSetupError(result)
       return
