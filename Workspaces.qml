@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Clients.js" as Clients
 import "Layout.js" as Layout
@@ -33,8 +34,20 @@ BarWidget {
   property int seedAttempts: 0
   property var layoutScreens: []
   property int layoutGeneration: 0
+  property bool hasPrimaryLayout: false
+  property string primaryLayoutText: ""
+  property string legacyLayoutText: ""
 
-  readonly property string layoutPath: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/layout.json"
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
+  readonly property bool showSetupButton: setting("showSetupButton", true) !== false
+  readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+  readonly property string layoutPath: configHome + "/omarchy/berth/layout.json"
+  readonly property string legacyLayoutPath: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/layout.json"
+
   readonly property var assignment: {
     var bump = generation + layoutGeneration
     var live = []
@@ -88,6 +101,40 @@ BarWidget {
   }
 
   readonly property real trailingGap: vertical ? 0 : Style.spaceReal(1.5)
+
+  // ---- Setup panel host contract (matches omarchy.clock).
+  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
+  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
+  readonly property Item openPanelIndicatorItem: showSetupButton ? editButton : null
+
+  function open() {
+    if (panelLoader.item && panelLoader.item.open) panelLoader.item.open()
+  }
+
+  function close() {
+    if (panelLoader.item && panelLoader.item.close) panelLoader.item.close()
+  }
+
+  function closeForPopoutSwitch() {
+    if (panelLoader.item && panelLoader.item.closeForPopoutSwitch) panelLoader.item.closeForPopoutSwitch()
+  }
+
+  function togglePanel() {
+    if (panelLoader.item && panelLoader.item.toggle) panelLoader.item.toggle()
+  }
+
+  function injectPanel() {
+    var target = panelLoader.item
+    if (!target) return
+    if ("bar" in target) target.bar = root.bar
+    if ("settings" in target) target.settings = root.settings
+    if ("anchorItem" in target) target.anchorItem = root.showSetupButton ? editButton : root
+    if ("hostWidget" in target) target.hostWidget = root
+  }
+
+  onBarChanged: injectPanel()
+  onSettingsChanged: injectPanel()
+  onShowSetupButtonChanged: injectPanel()
 
   function pinnedScreen(name) {
     var owner = assignment.owner || {}
@@ -164,14 +211,15 @@ BarWidget {
     return windowsFor(String(workspace.name))
   }
 
-  function applyLayout(content) {
+  function applyEffectiveLayout() {
+    var content = hasPrimaryLayout ? primaryLayoutText : legacyLayoutText
     var parsed
     try {
       parsed = JSON.parse(String(content || ""))
     } catch (e) {
       parsed = null
     }
-    layoutScreens = parsed && parsed.screens ? parsed.screens : []
+    layoutScreens = parsed && Array.isArray(parsed.screens) ? parsed.screens : []
     layoutGeneration += 1
   }
 
@@ -242,6 +290,27 @@ BarWidget {
     if (found > 0) labels = next
   }
 
+  Loader {
+    id: panelLoader
+    active: true
+    source: Qt.resolvedUrl("SetupPanel.qml")
+    visible: false
+    onLoaded: {
+      root.injectPanel()
+      Qt.callLater(root.injectPanel)
+    }
+  }
+
+  ShellIpc {
+    target: "hamza.berth"
+
+    function open(): void { root.open() }
+    function close(): void { root.close() }
+    function show(): void { root.open() }
+    function hide(): void { root.close() }
+    function toggle(): void { root.togglePanel() }
+  }
+
   Timer {
     id: settle
     interval: 50
@@ -276,9 +345,29 @@ BarWidget {
   FileView {
     path: root.layoutPath
     watchChanges: true
+    printErrors: false
     onFileChanged: reload()
-    onLoaded: root.applyLayout(text())
-    onLoadFailed: root.applyLayout("")
+    onLoaded: {
+      root.hasPrimaryLayout = true
+      root.primaryLayoutText = String(text() || "")
+      root.applyEffectiveLayout()
+    }
+    onLoadFailed: {
+      root.hasPrimaryLayout = false
+      root.primaryLayoutText = ""
+      root.applyEffectiveLayout()
+    }
+  }
+
+  FileView {
+    path: root.legacyLayoutPath
+    watchChanges: false
+    printErrors: false
+    onLoaded: {
+      root.legacyLayoutText = String(text() || "")
+      if (!root.hasPrimaryLayout) root.applyEffectiveLayout()
+    }
+    onLoadFailed: root.legacyLayoutText = ""
   }
 
   Process {
@@ -308,7 +397,8 @@ BarWidget {
       var placed = root.assignment.byConnector || {}
       var count = 0
       for (var name in placed) count += 1
-      var ready = root.layoutScreens.length > 0 && count >= root.layoutScreens.length && root.workspaceName.length > 0
+      var screensReady = root.layoutScreens.length === 0 || count >= root.layoutScreens.length
+      var ready = screensReady && root.workspaceName.length > 0
       if (ready || root.seedPasses > 20) running = false
     }
   }
@@ -372,12 +462,14 @@ BarWidget {
     }
   }
 
-  implicitWidth: row.implicitWidth + trailingGap
-  implicitHeight: row.implicitHeight
+  implicitWidth: grid.implicitWidth + trailingGap
+  implicitHeight: grid.implicitHeight
 
-  Row {
-    id: row
-    spacing: Style.space(1)
+  GridLayout {
+    id: grid
+    columns: root.vertical ? 1 : Math.max(1, root.screenNames.length + (root.showSetupButton ? 1 : 0))
+    columnSpacing: root.vertical ? 0 : Style.space(1)
+    rowSpacing: root.vertical ? Style.space(2) : 0
 
     Repeater {
       model: root.screenNames
@@ -399,9 +491,23 @@ BarWidget {
         keepSpace: false
         horizontalMargin: 8
         verticalPadding: 6
-        fixedHeight: root.barSize
-        onPressed: function() { root.focusWorkspace(modelData) }
+        fixedWidth: root.vertical ? root.barSize : -1
+        fixedHeight: root.vertical ? -1 : root.barSize
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.RightButton) root.togglePanel()
+          else root.focusWorkspace(modelData)
+        }
       }
+    }
+
+    BarIconButton {
+      id: editButton
+      visible: root.showSetupButton
+      bar: root.bar
+      text: "\u{F03EB}"
+      tooltipText: strings.t("widget.editTooltip")
+      slotSize: root.barSize
+      onPressed: function() { root.togglePanel() }
     }
   }
 }

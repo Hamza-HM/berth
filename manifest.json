@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "hamza.berth",
   "name": "Berth",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Hamza Hed Messaoud",
   "description": "Pin named Hyprland workspaces to a physical monitor by model and serial, and show only that screen's occupied workspaces on the Omarchy bar.",
   "kinds": [

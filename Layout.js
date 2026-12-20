@@ -6,6 +6,13 @@
 // Two live monitors that match one entry are left unpinned unless the entry
 // recorded the connector it was bound to.
 
+var MAX_SCREENS = 16
+var MAX_WORKSPACES_PER_SCREEN = 32
+var MAX_NAME_LENGTH = 40
+var MAX_KEY_LENGTH = 32
+var MAX_MODEL_LENGTH = 160
+var MAX_SERIAL_LENGTH = 128
+
 function blankSerial(serial) {
   var value = String(serial || "").trim()
   if (!value) return true
@@ -15,39 +22,64 @@ function blankSerial(serial) {
   return true
 }
 
+function validWorkspaceName(raw) {
+  var name = String(raw || "").trim()
+  if (!name || name.length > MAX_NAME_LENGTH) return false
+  if (/[\x00-\x1f\x7f,]/.test(name)) return false
+  if (name.toLowerCase().indexOf("special:") === 0) return false
+  return true
+}
+
+function validKey(raw) {
+  var key = String(raw || "").trim()
+  if (!key) return true
+  if (key.length > MAX_KEY_LENGTH) return false
+  if (/^code:[1-9][0-9]*$/.test(key)) return true
+  return /^[A-Za-z0-9_+-]+$/.test(key)
+}
+
+function capString(raw, limit) {
+  var value = String(raw || "").trim()
+  return value.length > limit ? value.slice(0, limit) : value
+}
+
 function normalize(raw) {
   var screens = raw && raw.screens
   if (!Array.isArray(screens)) return []
   var taken = {}
   var out = []
-  for (var i = 0; i < screens.length; i++) {
+  var screenLimit = Math.min(screens.length, MAX_SCREENS)
+  for (var i = 0; i < screenLimit; i++) {
     var screen = screens[i]
-    if (!screen || !screen.model) continue
+    if (!screen || typeof screen !== "object") continue
+    var model = capString(screen.model, MAX_MODEL_LENGTH)
+    if (!model) continue
     var names = []
     var keys = []
-    var list = screen.workspaces || []
-    for (var n = 0; n < list.length; n++) {
+    var list = Array.isArray(screen.workspaces) ? screen.workspaces : []
+    for (var n = 0; n < list.length && names.length < MAX_WORKSPACES_PER_SCREEN; n++) {
       var item = list[n]
       var name = ""
       var key = ""
       if (item && typeof item === "object") {
-        name = String(item.name || "")
-        key = String(item.key || "")
+        name = String(item.name || "").trim()
+        key = String(item.key || "").trim()
       } else {
-        name = String(item || "")
+        name = String(item || "").trim()
       }
-      if (!name || taken[name]) continue
+      if (!validWorkspaceName(name) || taken[name]) continue
+      if (!validKey(key)) key = ""
       taken[name] = true
       names.push(name)
       keys.push(key)
     }
-    var home = String(screen.home || "")
+    var home = String(screen.home || "").trim()
     if (names.indexOf(home) === -1) home = names.length ? names[0] : ""
     out.push({
-      make: String(screen.make || ""),
-      model: String(screen.model || ""),
-      serial: String(screen.serial || ""),
-      connector: String(screen.connector || ""),
+      make: capString(screen.make, MAX_MODEL_LENGTH),
+      model: model,
+      serial: capString(screen.serial, MAX_SERIAL_LENGTH),
+      connector: capString(screen.connector, MAX_KEY_LENGTH),
       home: home,
       names: names,
       keys: keys
@@ -64,6 +96,11 @@ function matches(entry, monitor) {
   var serial = String(monitor.serial || "")
   if (!blankSerial(wanted)) return wanted === serial
   return blankSerial(serial)
+}
+
+function groupIdentity(entry) {
+  var serial = blankSerial(entry.serial) ? "" : String(entry.serial || "").trim()
+  return String(entry.model || "") + "\u0000" + serial
 }
 
 function bind(result, entry, monitor) {
@@ -107,31 +144,38 @@ function assign(raw, monitors) {
     rows: []
   }
   var groups = []
+  var groupById = {}
 
   for (var i = 0; i < entries.length; i++) {
-    var found = -1
-    for (var g = 0; g < groups.length; g++) {
-      if (matches(entries[i], groups[g].sample)) {
-        found = g
-        break
-      }
-    }
-    if (found === -1) {
-      groups.push({ sample: { description: entries[i].model, serial: entries[i].serial }, entries: [entries[i]], monitors: [] })
+    var key = groupIdentity(entries[i])
+    if (groupById[key] === undefined) {
+      groupById[key] = groups.length
+      groups.push({ entries: [entries[i]], monitors: [] })
     } else {
-      groups[found].entries.push(entries[i])
+      groups[groupById[key]].entries.push(entries[i])
     }
   }
 
   for (var m = 0; m < live.length; m++) {
     var monitor = live[m]
     if (!monitor || !monitor.name) continue
+    var bestIndex = -1
+    var bestHasSerial = false
+    var bestModelLen = -1
     for (var k = 0; k < groups.length; k++) {
-      if (matches(groups[k].entries[0], monitor)) {
-        groups[k].monitors.push(monitor)
-        break
+      var sample = groups[k].entries[0]
+      if (!matches(sample, monitor)) continue
+      var hasSerial = !blankSerial(sample.serial)
+      var modelLen = sample.model.length
+      if (bestIndex === -1
+          || (hasSerial && !bestHasSerial)
+          || (hasSerial === bestHasSerial && modelLen > bestModelLen)) {
+        bestIndex = k
+        bestHasSerial = hasSerial
+        bestModelLen = modelLen
       }
     }
+    if (bestIndex !== -1) groups[bestIndex].monitors.push(monitor)
   }
 
   for (var n = 0; n < groups.length; n++) {

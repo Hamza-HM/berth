@@ -3,7 +3,7 @@ const path = require("path")
 
 const root = path.join(__dirname, "..")
 const src = fs.readFileSync(path.join(root, "Layout.js"), "utf8")
-const api = new Function(src + "\nreturn { assign, normalize }")()
+const api = new Function(src + "\nreturn { assign, normalize, matches, validWorkspaceName, validKey }")()
 
 let failed = 0
 function check(condition, message) {
@@ -84,6 +84,44 @@ const duplicate = api.normalize({
   ]
 })
 check(duplicate[0].names.join(",") === "one,two" && duplicate[1].names.join(",") === "three", "a name belongs to one screen")
+
+// Regression: substring model names must match the most specific model regardless of order.
+const substringA = {
+  screens: [
+    { model: "Pro", serial: "000", home: "small", workspaces: [{ name: "small", key: "code:87" }] },
+    { model: "Pro Max", serial: "000", home: "big", workspaces: [{ name: "big", key: "code:88" }] }
+  ]
+}
+const substringB = { screens: substringA.screens.slice().reverse() }
+const subMonitors = [
+  { name: "DP-1", description: "Vendor Pro 000", serial: "000" },
+  { name: "DP-2", description: "Vendor Pro Max 000", serial: "000" }
+]
+const subPlanA = api.assign(substringA, subMonitors)
+const subPlanB = api.assign(substringB, subMonitors)
+check(subPlanA.owner.small === "DP-1" && subPlanA.owner.big === "DP-2", "more specific model wins when shorter model is listed first")
+check(subPlanB.owner.small === "DP-1" && subPlanB.owner.big === "DP-2", "more specific model wins when longer model is listed first")
+
+// Regression: invalid workspace names and keys are filtered cleanly.
+const dirty = api.normalize({
+  screens: [
+    {
+      model: "  Trimmed  ",
+      serial: "000",
+      workspaces: [
+        { name: "  ok  ", key: "code:87" },
+        { name: "bad,comma", key: "code:88" },
+        { name: "special:scratch", key: "code:89" },
+        { name: "a".repeat(41), key: "code:83" },
+        { name: "bad\nline", key: "code:84" },
+        { name: "<img src=\"x\">", key: "bad key!" }
+      ]
+    }
+  ]
+})
+check(dirty[0].model === "Trimmed", "model strings are trimmed")
+check(dirty[0].names.join("|") === "ok|<img src=\"x\">", "invalid names are dropped while markup-shaped plain names stay intact")
+check(dirty[0].keys[0] === "code:87" && dirty[0].keys[1] === "", "invalid keys are cleared during normalization")
 
 const example = JSON.parse(fs.readFileSync(path.join(root, "layout.example.json"), "utf8"))
 const examplePlan = api.assign(example, [{ name: "DP-1", description: "Example Maker Panel SERIAL", serial: "SERIAL" }])
