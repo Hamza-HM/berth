@@ -30,7 +30,8 @@ Panel {
   property bool savedFlash: false
   property bool dirty: false
   property string reloadReason: ""
-  property var flashScreen: null
+  // Connector name of the screen being identified, or "" for none.
+  property string flashName: ""
   property int editRevision: 0
   property int activeInputCount: 0
 
@@ -149,15 +150,16 @@ Panel {
   }
 
   function flash(connector) {
+    var name = String(connector || "")
     var screens = Quickshell.screens || []
-    flashScreen = null
+    flashName = ""
     for (var i = 0; i < screens.length; i++) {
-      if (String(screens[i].name || "") === String(connector || "")) {
-        flashScreen = screens[i]
+      if (String(screens[i].name || "") === name) {
+        flashName = name
         break
       }
     }
-    if (flashScreen) flashTimer.restart()
+    if (flashName !== "") flashTimer.restart()
   }
 
   function commit() {
@@ -315,30 +317,39 @@ Panel {
     id: flashTimer
     interval: 700
     repeat: false
-    onTriggered: root.flashScreen = null
+    onTriggered: root.flashName = ""
   }
 
-  PanelWindow {
-    visible: root.flashScreen !== null
-    screen: root.flashScreen
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    color: "transparent"
-    // Empty input region, so the outline does not take clicks.
-    mask: Region {}
-    anchors.top: true
-    anchors.left: true
-    anchors.right: true
-    anchors.bottom: true
+  // One outline window per screen, each bound to its own screen for good.
+  // Moving a single window between screens is not reliable: it can appear on
+  // the screen the panel was opened on instead of the one asked for.
+  Variants {
+    model: Quickshell.screens
 
-    Rectangle {
-      anchors.fill: parent
-      anchors.margins: Style.space(10)
+    PanelWindow {
+      id: outline
+      required property var modelData
+      screen: modelData
+      visible: root.flashName !== "" && String(modelData.name || "") === root.flashName
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       color: "transparent"
-      radius: Style.space(12)
-      border.width: Math.max(2, Style.space(3))
-      border.color: Commons.Color.accent
+      // Empty input region, so the outline does not take clicks.
+      mask: Region {}
+      anchors.top: true
+      anchors.left: true
+      anchors.right: true
+      anchors.bottom: true
+
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: Style.space(10)
+        color: "transparent"
+        radius: Style.space(12)
+        border.width: Math.max(2, Style.space(3))
+        border.color: Commons.Color.accent
+      }
     }
   }
 
@@ -349,19 +360,23 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(420))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(560))
+    contentWidth: panel.fittedContentWidth(Style.space(440))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(600))
 
     content: PanelKeyCatcher {
       id: keyCatcher
-      implicitHeight: editor.implicitHeight
+      implicitHeight: editor.implicitHeight + footer.implicitHeight + Style.space(10)
       anchors.fill: parent
       blocked: root.activeInputCount > 0
       onCloseRequested: root.close()
 
       Flickable {
         id: scroll
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Style.space(10)
         contentWidth: width
         contentHeight: editor.implicitHeight
         clip: true
@@ -371,16 +386,17 @@ Panel {
         Column {
           id: editor
           width: scroll.width
-          spacing: Style.space(14)
+          spacing: Style.space(12)
 
           Column {
             width: parent.width
-            spacing: Style.space(4)
+            spacing: Style.space(3)
 
             PlainText {
               text: strings.t("setup.title")
               color: root.ink
-              font.pixelSize: Style.font.title
+              font.pixelSize: Style.font.heading
+              font.bold: true
             }
             PlainText {
               width: parent.width
@@ -391,51 +407,80 @@ Panel {
             }
           }
 
-          PlainText {
+          Card {
             visible: root.sections.length === 0
             width: parent.width
-            wrapMode: Text.WordWrap
-            text: strings.t("setup.noScreens")
-            color: root.ink
-            font.pixelSize: Style.font.body
+            foreground: root.ink
+
+            PlainText {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: strings.t("setup.noScreens")
+              color: root.quiet
+              font.pixelSize: Style.font.body
+            }
           }
 
           Repeater {
             model: root.sections
 
-            Column {
+            Card {
               id: sectionBox
               required property var modelData
               required property int index
               width: editor.width
-              spacing: Style.space(6)
-
-              PanelSeparator {
-                visible: sectionBox.index > 0
-                foreground: root.ink
-              }
+              foreground: root.ink
 
               Item {
                 width: parent.width
-                height: Math.max(screenTitle.implicitHeight, showButton.implicitHeight)
+                height: Math.max(screenInfo.implicitHeight, showButton.implicitHeight)
 
-                PanelSectionHeader {
-                  id: screenTitle
-                  text: sectionBox.modelData.model || strings.t("setup.defaultScreen")
-                  foreground: root.ink
+                Row {
+                  id: screenInfo
                   anchors.left: parent.left
+                  anchors.right: showButton.left
+                  anchors.rightMargin: Style.space(8)
                   anchors.verticalCenter: parent.verticalCenter
+                  spacing: Style.space(8)
+
+                  PlainText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "\u{F0379}"
+                    color: root.quiet
+                    font.pixelSize: Style.font.icon
+                  }
+
+                  Column {
+                    width: parent.width - Style.font.icon - parent.spacing
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    PlainText {
+                      width: parent.width
+                      elide: Text.ElideRight
+                      text: sectionBox.modelData.model || strings.t("setup.defaultScreen")
+                      color: root.ink
+                      font.pixelSize: Style.font.body
+                      font.bold: true
+                    }
+                    PlainText {
+                      visible: text !== ""
+                      width: parent.width
+                      elide: Text.ElideRight
+                      text: String(sectionBox.modelData.connector || "")
+                      color: root.quiet
+                      font.pixelSize: Style.font.caption
+                    }
+                  }
                 }
 
-                Button {
+                PanelActionButton {
                   id: showButton
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  text: strings.t("setup.show")
-                  fontSize: Style.font.bodySmall
+                  iconText: "\u{F06D0}"
+                  tooltipText: strings.t("setup.show")
                   foreground: root.quiet
-                  verticalPadding: 0
-                  horizontalPadding: Style.space(4)
+                  hoverColor: root.ink
                   focusable: true
                   onClicked: root.flash(sectionBox.modelData.connector)
                 }
@@ -443,139 +488,139 @@ Panel {
 
               PlainText {
                 visible: sectionBox.modelData.twin
+                width: parent.width
+                wrapMode: Text.WordWrap
                 text: strings.t("setup.sameModel")
                 color: root.quiet
                 font.pixelSize: Style.font.caption
               }
 
-              Repeater {
-                model: sectionBox.modelData.workspaces
+              Column {
+                width: parent.width
+                spacing: Style.space(6)
 
-                Row {
-                  id: nameRow
-                  required property var modelData
-                  required property int index
-                  width: sectionBox.width
-                  spacing: Style.space(6)
+                Repeater {
+                  model: sectionBox.modelData.workspaces
 
-                  TextField {
-                    id: nameField
-                    width: nameRow.width - keyText.width - homeButton.width - removeButton.width - nameRow.spacing * 3
-                    text: nameRow.modelData.name
-                    placeholderText: strings.t("setup.namePlaceholder")
-                    foreground: root.ink
-                    verticalPadding: Style.space(4)
-                    maximumLength: 40
-                    onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
-                    Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
-                    Keys.onEscapePressed: root.close()
-                    onTextEdited: nameField.keepName()
-                    onEditingFinished: nameField.keepName()
-                    function keepName() {
-                      var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
-                      if (rows && rows[nameRow.index]) rows[nameRow.index].name = text
-                      root.dirty = true
-                      root.editRevision += 1
-                    }
-                  }
+                  Row {
+                    id: nameRow
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    spacing: Style.space(6)
 
-                  Item {
-                    id: keyText
-                    readonly property string assignedKey: {
-                      var bump = root.editRevision
-                      return Setup.rowKey(root.sections, sectionBox.index, nameRow.index)
-                    }
-                    readonly property string label: root.formatKeyLabel(assignedKey)
-                    width: Style.space(88)
-                    height: nameField.implicitHeight
-                    anchors.verticalCenter: parent.verticalCenter
-                    activeFocusOnTab: true
-                    onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
-                    Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
+                    HoverHandler { id: rowHover }
 
-                    PlainText {
-                      anchors.fill: parent
-                      horizontalAlignment: LayoutMirroring.enabled ? Text.AlignLeft : Text.AlignRight
-                      verticalAlignment: Text.AlignVCenter
-                      text: keyText.activeFocus
-                        ? strings.t("setup.pressKey")
-                        : (keyText.assignedKey !== "" ? keyText.label : strings.t("setup.setKey"))
-                      color: keyText.activeFocus ? root.ink : root.quiet
-                      font.pixelSize: Style.font.caption
-                      elide: Text.ElideRight
-                    }
-
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: keyText.forceActiveFocus()
-                    }
-
-                    Keys.onPressed: function(event) {
-                      if (event.key === Qt.Key_Escape) {
-                        keyText.focus = false
-                        event.accepted = true
-                        return
-                      }
-                      var key = Setup.keyFromScan(event.nativeScanCode, event.key)
-                      if (!key) {
-                        event.accepted = true
-                        return
-                      }
-                      nameField.keepName()
-                      var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key)
-                      if (!result.ok) {
-                        root.showSetupError(result)
-                      } else {
+                    TextField {
+                      id: nameField
+                      width: nameRow.width - keyChip.width - homeButton.width - removeButton.width - nameRow.spacing * 3
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: nameRow.modelData.name
+                      placeholderText: strings.t("setup.namePlaceholder")
+                      foreground: root.ink
+                      verticalPadding: Style.space(4)
+                      maximumLength: 40
+                      onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
+                      Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
+                      Keys.onEscapePressed: root.close()
+                      onTextEdited: nameField.keepName()
+                      onEditingFinished: nameField.keepName()
+                      function keepName() {
                         var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
-                        if (rows && rows[nameRow.index]) rows[nameRow.index].key = key
+                        if (rows && rows[nameRow.index]) rows[nameRow.index].name = text
                         root.dirty = true
                         root.editRevision += 1
-                        root.setNotice("notice.keyPendingSave", [{ kind: "key", value: key }], false)
                       }
-                      keyText.focus = false
-                      event.accepted = true
                     }
-                  }
 
-                  PanelActionButton {
-                    id: homeButton
-                    readonly property bool marked: {
-                      var bump = root.editRevision
-                      return sectionBox.modelData.homeIndex === nameRow.index
-                    }
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconText: marked ? "●" : "○"
-                    tooltipText: strings.t("setup.homeTooltip")
-                    foreground: marked ? root.ink : root.quiet
-                    hoverColor: root.ink
-                    focusable: true
-                    onClicked: {
-                      root.dirty = true
-                      root.sections = Setup.setHome(root.sections, sectionBox.index, nameRow.index)
-                    }
-                  }
+                    KeyChip {
+                      id: keyChip
+                      readonly property string assignedKey: {
+                        var bump = root.editRevision
+                        return Setup.rowKey(root.sections, sectionBox.index, nameRow.index)
+                      }
+                      anchors.verticalCenter: parent.verticalCenter
+                      foreground: root.ink
+                      accent: Commons.Color.accent
+                      assigned: assignedKey !== ""
+                      label: assignedKey !== "" ? root.formatKeyLabel(assignedKey) : strings.t("setup.setKey")
+                      captureLabel: strings.t("setup.pressKey")
+                      onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
+                      Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
 
-                  PanelActionButton {
-                    id: removeButton
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconText: "–"
-                    tooltipText: strings.t("setup.removeTooltip")
-                    foreground: root.ink
-                    focusable: true
-                    onClicked: {
-                      root.dirty = true
-                      root.sections = Setup.removeWorkspace(root.sections, sectionBox.index, nameRow.index)
+                      Keys.onPressed: function(event) {
+                        if (event.key === Qt.Key_Escape) {
+                          keyChip.focus = false
+                          event.accepted = true
+                          return
+                        }
+                        var key = Setup.keyFromScan(event.nativeScanCode, event.key)
+                        if (!key) {
+                          event.accepted = true
+                          return
+                        }
+                        nameField.keepName()
+                        var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key)
+                        if (!result.ok) {
+                          root.showSetupError(result)
+                        } else {
+                          var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
+                          if (rows && rows[nameRow.index]) rows[nameRow.index].key = key
+                          root.dirty = true
+                          root.editRevision += 1
+                          root.setNotice("notice.keyPendingSave", [{ kind: "key", value: key }], false)
+                        }
+                        keyChip.focus = false
+                        event.accepted = true
+                      }
+                    }
+
+                    PanelActionButton {
+                      id: homeButton
+                      readonly property bool marked: {
+                        var bump = root.editRevision
+                        return sectionBox.modelData.homeIndex === nameRow.index
+                      }
+                      anchors.verticalCenter: parent.verticalCenter
+                      iconText: marked ? "\u{F0403}" : "\u{F0931}"
+                      tooltipText: strings.t("setup.homeTooltip")
+                      foreground: marked ? Commons.Color.accent : root.quiet
+                      hoverColor: marked ? Commons.Color.accent : root.ink
+                      focusable: true
+                      onClicked: {
+                        root.dirty = true
+                        root.sections = Setup.setHome(root.sections, sectionBox.index, nameRow.index)
+                      }
+                    }
+
+                    PanelActionButton {
+                      id: removeButton
+                      anchors.verticalCenter: parent.verticalCenter
+                      iconText: "\u{F0156}"
+                      tooltipText: strings.t("setup.removeTooltip")
+                      foreground: root.quiet
+                      hoverColor: Commons.Color.urgent
+                      focusable: true
+                      opacity: (rowHover.hovered || activeFocus || nameField.activeFocus) ? 1 : 0.45
+                      Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+                      onClicked: {
+                        root.dirty = true
+                        root.sections = Setup.removeWorkspace(root.sections, sectionBox.index, nameRow.index)
+                      }
                     }
                   }
                 }
               }
 
               Button {
+                iconText: "\u{F0415}"
+                iconSize: Style.font.bodySmall
                 text: strings.t("setup.addWorkspace")
                 fontSize: Style.font.bodySmall
                 foreground: root.quiet
                 verticalPadding: Style.space(2)
+                horizontalPadding: Style.space(6)
+                leftAlign: true
                 focusable: true
                 onClicked: {
                   root.dirty = true
@@ -585,64 +630,56 @@ Panel {
             }
           }
 
-          Button {
-            readonly property string label: root.saving
-              ? strings.t("setup.saving")
-              : (root.savedFlash ? strings.t("setup.saved") : strings.t("setup.save"))
-            width: Style.space(112)
-            text: label
-            iconText: root.saving ? "\uf110" : ""
-            iconSize: fontSize
-            iconSpinning: root.saving
-            bordered: true
-            focusable: true
-            onClicked: root.commit()
-          }
-
-          PlainText {
+          Card {
+            visible: !root.bindingsReady
             width: parent.width
-            wrapMode: Text.WordWrap
-            text: root.noticeText
-            visible: text !== ""
-            color: root.noticeIsError ? Commons.Color.urgent : root.quiet
-            font.pixelSize: Style.font.caption
-          }
+            foreground: root.ink
+            edge: Commons.Color.warning
+            edgeAlpha: 0.5
 
-          Button {
-            visible: !root.bindingsReady && !root.confirming
-            text: strings.t("setup.addBindings")
-            fontSize: Style.font.bodySmall
-            foreground: root.quiet
-            verticalPadding: Style.space(2)
-            focusable: true
-            onClicked: root.confirming = true
-          }
-
-          Column {
-            visible: root.confirming
-            width: parent.width
-            spacing: Style.space(8)
-
-            PlainText {
+            Row {
               width: parent.width
-              wrapMode: Text.WordWrap
-              text: strings.t("setup.bindingsConfirm")
-              color: root.ink
-              font.pixelSize: Style.font.bodySmall
+              spacing: Style.space(8)
+
+              PlainText {
+                text: "\u{F02FD}"
+                color: Commons.Color.warning
+                font.pixelSize: Style.font.icon
+              }
+              PlainText {
+                width: parent.width - Style.font.icon - parent.spacing
+                wrapMode: Text.WordWrap
+                text: strings.t("setup.bindingsConfirm")
+                color: root.ink
+                font.pixelSize: Style.font.bodySmall
+              }
             }
 
             Row {
               spacing: Style.space(8)
 
               Button {
+                visible: !root.confirming
+                text: strings.t("setup.addBindings")
+                fontSize: Style.font.bodySmall
+                bordered: true
+                foreground: root.ink
+                verticalPadding: Style.space(2)
+                focusable: true
+                onClicked: root.confirming = true
+              }
+              Button {
+                visible: root.confirming
                 text: strings.t("setup.confirmAdd")
                 fontSize: Style.font.bodySmall
+                bordered: true
                 foreground: root.ink
                 verticalPadding: Style.space(2)
                 focusable: true
                 onClicked: root.installBindings()
               }
               Button {
+                visible: root.confirming
                 text: strings.t("setup.cancel")
                 fontSize: Style.font.bodySmall
                 foreground: root.quiet
@@ -651,6 +688,58 @@ Panel {
                 onClicked: root.confirming = false
               }
             }
+          }
+        }
+      }
+
+      // Pinned below the scrolling content, so Save and the result of the last
+      // action stay in view however long the list grows.
+      Column {
+        id: footer
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        spacing: Style.space(10)
+
+        PanelSeparator {
+          foreground: root.ink
+        }
+
+        Row {
+          width: parent.width
+          spacing: Style.space(10)
+
+          Row {
+            id: status
+            readonly property bool shown: root.noticeText !== ""
+            width: parent.width - saveButton.width - parent.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(6)
+            opacity: shown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
+
+            PlainText {
+              text: root.noticeIsError ? "\u{F0026}"
+                : (root.noticeKey === "" ? "\u{F012C}" : "\u{F02FD}")
+              color: root.noticeIsError ? Commons.Color.urgent : root.quiet
+              font.pixelSize: Style.font.icon
+            }
+            PlainText {
+              width: parent.width - Style.font.icon - parent.spacing
+              wrapMode: Text.WordWrap
+              text: root.noticeText
+              color: root.noticeIsError ? Commons.Color.urgent : root.quiet
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          PrimaryButton {
+            id: saveButton
+            text: root.saving ? strings.t("setup.saving")
+              : (root.savedFlash ? strings.t("setup.saved") : strings.t("setup.save"))
+            iconText: root.saving ? "\uf110" : (root.savedFlash ? "\u{F012C}" : "")
+            spinning: root.saving
+            onClicked: root.commit()
           }
         }
       }
