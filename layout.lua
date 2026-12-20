@@ -3,14 +3,45 @@
 
 local M = {}
 
+local MAX_SCREENS = 16
+local MAX_WORKSPACES_PER_SCREEN = 32
+local MAX_NAME_LENGTH = 40
+local MAX_KEY_LENGTH = 32
+local MAX_MODEL_LENGTH = 160
+local MAX_SERIAL_LENGTH = 128
+local MAX_FILE_BYTES = 262144
+local MAX_DEPTH = 32
+
+local function trim(value)
+  return tostring(value or ""):match("^%s*(.-)%s*$") or ""
+end
+
+local function cap_string(value, limit)
+  local text = trim(value)
+  if #text > limit then return text:sub(1, limit) end
+  return text
+end
+
 local function blank_serial(serial)
-  local value = tostring(serial or ""):match("^%s*(.-)%s*$") or ""
+  local value = trim(serial)
   if value == "" then return true end
   return value:match("^0+$") ~= nil
 end
 
-local function trim(value)
-  return tostring(value or ""):match("^%s*(.-)%s*$") or ""
+local function valid_workspace_name(raw)
+  local name = trim(raw)
+  if name == "" or #name > MAX_NAME_LENGTH then return false end
+  if name:find("[%z\1-\31\127,]") then return false end
+  if name:lower():sub(1, 8) == "special:" then return false end
+  return true
+end
+
+local function valid_key(raw)
+  local key = trim(raw)
+  if key == "" then return true end
+  if #key > MAX_KEY_LENGTH then return false end
+  if key:match("^code:[1-9][0-9]*$") then return true end
+  return key:match("^[A-Za-z0-9_+-]+$") ~= nil
 end
 
 function M.matches(entry, monitor)
@@ -24,137 +55,240 @@ function M.matches(entry, monitor)
 end
 
 local function decode(text)
+  if type(text) ~= "string" or #text == 0 or #text > MAX_FILE_BYTES then
+    return nil
+  end
+
   local index = 1
   local length = #text
 
   local function peek()
+    if index > length then return "" end
     return text:sub(index, index)
   end
 
   local function skip()
-    while true do
-      local char = peek()
-      if char == "" or not char:match("%s") then break end
+    while index <= length do
+      local char = text:sub(index, index)
+      if char ~= " " and char ~= "\t" and char ~= "\n" and char ~= "\r" then break end
       index = index + 1
     end
   end
 
+  local function parse_hex4()
+    if index + 3 > length then return nil end
+    local hex = text:sub(index, index + 3)
+    if not hex:match("^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$") then return nil end
+    index = index + 4
+    return tonumber(hex, 16)
+  end
+
   local function parse_string()
+    if peek() ~= "\"" then return false, nil end
     index = index + 1
     local out = {}
     while index <= length do
-      local char = peek()
+      local char = text:sub(index, index)
       if char == "\"" then
         index = index + 1
-        return table.concat(out)
+        return true, table.concat(out)
       end
       if char == "\\" then
-        local escaped = text:sub(index + 1, index + 1)
-        local map = { ["\""] = "\"", ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
-        table.insert(out, map[escaped] or escaped)
-        index = index + 2
+        index = index + 1
+        if index > length then return false, nil end
+        local escaped = text:sub(index, index)
+        index = index + 1
+        local map = {
+          ["\""] = "\"",
+          ["\\"] = "\\",
+          ["/"] = "/",
+          b = "\b",
+          f = "\f",
+          n = "\n",
+          r = "\r",
+          t = "\t",
+        }
+        if map[escaped] then
+          table.insert(out, map[escaped])
+        elseif escaped == "u" then
+          local code = parse_hex4()
+          if not code then return false, nil end
+          if code >= 0xD800 and code <= 0xDBFF then
+            if text:sub(index, index + 1) ~= "\\u" then return false, nil end
+            index = index + 2
+            local low = parse_hex4()
+            if not low or low < 0xDC00 or low > 0xDFFF then return false, nil end
+            code = 0x10000 + ((code - 0xD800) * 0x400) + (low - 0xDC00)
+          elseif code >= 0xDC00 and code <= 0xDFFF then
+            return false, nil
+          end
+          table.insert(out, utf8.char(code))
+        else
+          return false, nil
+        end
+      elseif char:byte() < 0x20 then
+        return false, nil
       else
         table.insert(out, char)
         index = index + 1
       end
     end
-    return nil
+    return false, nil
   end
 
-  local function parse_value()
+  local function parse_value(depth)
+    if depth > MAX_DEPTH then return false, nil end
     skip()
+    if index > length then return false, nil end
     local char = peek()
-    if char == "\"" then return parse_string() end
+
+    if char == "\"" then
+      return parse_string()
+    end
+
     if char == "{" then
       index = index + 1
       local object = {}
       skip()
       if peek() == "}" then
         index = index + 1
-        return object
+        return true, object
       end
-      while true do
+      while index <= length do
         skip()
-        local key = parse_string()
+        local key_ok, key = parse_string()
+        if not key_ok or key == nil then return false, nil end
         skip()
+        if peek() ~= ":" then return false, nil end
         index = index + 1
-        object[key] = parse_value()
+        local val_ok, value = parse_value(depth + 1)
+        if not val_ok then return false, nil end
+        object[key] = value
         skip()
         local mark = peek()
-        index = index + 1
-        if mark == "}" then return object end
+        if mark == "}" then
+          index = index + 1
+          return true, object
+        elseif mark == "," then
+          index = index + 1
+        else
+          return false, nil
+        end
       end
+      return false, nil
     end
+
     if char == "[" then
       index = index + 1
       local array = {}
       skip()
       if peek() == "]" then
         index = index + 1
-        return array
+        return true, array
       end
-      while true do
-        table.insert(array, parse_value())
+      while index <= length do
+        local val_ok, value = parse_value(depth + 1)
+        if not val_ok then return false, nil end
+        table.insert(array, value)
         skip()
         local mark = peek()
-        index = index + 1
-        if mark == "]" then return array end
+        if mark == "]" then
+          index = index + 1
+          return true, array
+        elseif mark == "," then
+          index = index + 1
+        else
+          return false, nil
+        end
       end
+      return false, nil
     end
-    if text:sub(index, index + 3) == "true" then index = index + 4 return true end
-    if text:sub(index, index + 4) == "false" then index = index + 5 return false end
-    if text:sub(index, index + 3) == "null" then index = index + 4 return nil end
+
+    if text:sub(index, index + 3) == "true" then
+      index = index + 4
+      return true, true
+    end
+    if text:sub(index, index + 4) == "false" then
+      index = index + 5
+      return true, false
+    end
+    if text:sub(index, index + 3) == "null" then
+      index = index + 4
+      return true, nil
+    end
+
     local token = text:match("^-?%d+%.?%d*[eE]?[+%-]?%d*", index)
     if token and token ~= "" then
+      local num = tonumber(token)
+      if num == nil then return false, nil end
       index = index + #token
-      return tonumber(token)
+      return true, num
     end
-    return nil
+
+    return false, nil
   end
 
-  return parse_value()
+  local ok, value = parse_value(1)
+  if not ok or type(value) ~= "table" then return nil end
+  skip()
+  if index <= length then return nil end
+  return value
 end
 
 function M.normalize(raw)
-  local screens = raw and raw.screens or {}
+  local screens = type(raw) == "table" and type(raw.screens) == "table" and raw.screens or {}
   local taken = {}
   local out = {}
-  for _, screen in ipairs(screens) do
-    if type(screen) == "table" and screen.model then
-      local names = {}
-      local keys = {}
-      for _, item in ipairs(screen.workspaces or {}) do
-        local name, key = "", ""
-        if type(item) == "table" then
-          name = trim(item.name)
-          key = trim(item.key)
-        else
-          name = trim(item)
+  local screen_limit = math.min(#screens, MAX_SCREENS)
+  for s = 1, screen_limit do
+    local screen = screens[s]
+    if type(screen) == "table" then
+      local model = cap_string(screen.model, MAX_MODEL_LENGTH)
+      if model ~= "" then
+        local names = {}
+        local keys = {}
+        local list = type(screen.workspaces) == "table" and screen.workspaces or {}
+        for i = 1, #list do
+          if #names >= MAX_WORKSPACES_PER_SCREEN then break end
+          local item = list[i]
+          local name, key = "", ""
+          if type(item) == "table" then
+            name = trim(item.name)
+            key = trim(item.key)
+          else
+            name = trim(item)
+          end
+          if valid_workspace_name(name) and not taken[name] then
+            if not valid_key(key) then key = "" end
+            taken[name] = true
+            table.insert(names, name)
+            table.insert(keys, key)
+          end
         end
-        if name ~= "" and not taken[name] then
-          taken[name] = true
-          table.insert(names, name)
-          table.insert(keys, key)
+        local home = trim(screen.home)
+        local found = false
+        for _, name in ipairs(names) do
+          if name == home then found = true end
         end
+        if not found then home = names[1] or "" end
+        table.insert(out, {
+          make = cap_string(screen.make, MAX_MODEL_LENGTH),
+          model = model,
+          serial = cap_string(screen.serial, MAX_SERIAL_LENGTH),
+          connector = cap_string(screen.connector, MAX_KEY_LENGTH),
+          home = home,
+          names = names,
+          keys = keys,
+        })
       end
-      local home = trim(screen.home)
-      local found = false
-      for _, name in ipairs(names) do
-        if name == home then found = true end
-      end
-      if not found then home = names[1] or "" end
-      table.insert(out, {
-        make = trim(screen.make),
-        model = trim(screen.model),
-        serial = trim(screen.serial),
-        connector = trim(screen.connector),
-        home = home,
-        names = names,
-        keys = keys,
-      })
     end
   end
   return out
+end
+
+local function group_identity(entry)
+  local serial = blank_serial(entry.serial) and "" or trim(entry.serial)
+  return tostring(entry.model or "") .. "\0" .. serial
 end
 
 local function push_row(rows, name, key, connector, home)
@@ -164,31 +298,40 @@ end
 function M.assign(raw, monitors)
   local entries = M.normalize(raw)
   local groups = {}
-
-  local function group_for(entry)
-    for _, group in ipairs(groups) do
-      if M.matches(entry, group.sample) then return group end
-    end
-    local created = {
-      sample = { description = entry.model, serial = entry.serial },
-      entries = {},
-      monitors = {},
-    }
-    table.insert(groups, created)
-    return created
-  end
+  local group_by_id = {}
 
   for _, entry in ipairs(entries) do
-    table.insert(group_for(entry).entries, entry)
+    local id = group_identity(entry)
+    local group = group_by_id[id]
+    if not group then
+      group = { entries = {}, monitors = {} }
+      group_by_id[id] = group
+      table.insert(groups, group)
+    end
+    table.insert(group.entries, entry)
   end
 
   for _, monitor in ipairs(monitors or {}) do
-    if monitor.name and monitor.name ~= "" then
+    if type(monitor) == "table" and monitor.name and monitor.name ~= "" then
+      local best_group = nil
+      local best_has_serial = false
+      local best_model_len = -1
       for _, group in ipairs(groups) do
-        if M.matches(group.entries[1], monitor) then
-          table.insert(group.monitors, monitor)
-          break
+        local sample = group.entries[1]
+        if M.matches(sample, monitor) then
+          local has_serial = not blank_serial(sample.serial)
+          local model_len = #sample.model
+          if best_group == nil
+              or (has_serial and not best_has_serial)
+              or (has_serial == best_has_serial and model_len > best_model_len) then
+            best_group = group
+            best_has_serial = has_serial
+            best_model_len = model_len
+          end
         end
+      end
+      if best_group then
+        table.insert(best_group.monitors, monitor)
       end
     end
   end
@@ -236,16 +379,44 @@ function M.assign(raw, monitors)
   return { rows = rows, owner = owner, reserved = reserved }
 end
 
+function M.decode(text)
+  return decode(text)
+end
+
 function M.read(path)
+  if type(path) ~= "string" or path == "" then return { screens = {} } end
   local handle = io.open(path, "r")
   if not handle then return { screens = {} } end
-  local text = handle:read("*a")
+  local text = handle:read(MAX_FILE_BYTES + 1)
   handle:close()
+  if not text or #text > MAX_FILE_BYTES then return { screens = {} } end
   return decode(text) or { screens = {} }
 end
 
 function M.path()
+  local config_home = os.getenv("XDG_CONFIG_HOME")
+  if not config_home or config_home == "" then
+    config_home = (os.getenv("HOME") or "") .. "/.config"
+  end
+  return config_home .. "/omarchy/berth/layout.json"
+end
+
+function M.legacy_path()
   return (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/hamza.berth/layout.json"
+end
+
+function M.read_default()
+  local override = os.getenv("BERTH_LAYOUT_PATH")
+  if override and override ~= "" then
+    return M.read(override)
+  end
+  local primary = M.path()
+  local handle = io.open(primary, "r")
+  if handle then
+    handle:close()
+    return M.read(primary)
+  end
+  return M.read(M.legacy_path())
 end
 
 return M

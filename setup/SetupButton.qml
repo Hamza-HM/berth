@@ -1,13 +1,25 @@
 import QtQuick
 import Quickshell
-import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
+// Companion bar widget: an edit icon that can sit anywhere on the bar
+// (for example the far end of the right section). It hosts its own copy of
+// the Berth setup panel, loaded from the hamza.berth plugin.
 BarWidget {
   id: root
   moduleName: "hamza.berth.setup"
 
+  readonly property string berthDir: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth"
+
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
+  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
+  readonly property Item openPanelIndicatorItem: editButton
+
+  Commons.Translations {
+    id: strings
+    directory: "file://" + root.berthDir + "/i18n"
+  }
 
   function open() {
     if (panelLoader.item && panelLoader.item.open) panelLoader.item.open()
@@ -37,7 +49,7 @@ BarWidget {
   Loader {
     id: panelLoader
     active: true
-    source: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/SetupPanel.qml"
+    source: "file://" + root.berthDir + "/SetupPanel.qml"
     visible: false
     onLoaded: {
       root.injectPanel()
@@ -48,8 +60,8 @@ BarWidget {
   BarIconButton {
     id: editButton
     bar: root.bar
-    text: "\uf304"
-    tooltipText: "Edit workspaces"
+    text: "\u{F03EB}"
+    tooltipText: strings.t("widget.editTooltip")
     slotSize: root.barSize
     onPressed: function() { root.togglePanel() }
   }

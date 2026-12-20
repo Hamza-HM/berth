@@ -16,4 +16,6 @@ jobs:
       - run: node test/layout.test.js
       - run: node test/clients.test.js
       - run: node test/setup.test.js
+      - run: node test/plugin_checks.test.js
       - run: lua5.4 test/layout_test.lua
+      - run: lua5.4 test/hyprland_test.lua

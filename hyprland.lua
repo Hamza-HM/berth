@@ -1,7 +1,17 @@
--- Workspace rules and keys. bindings.lua loads this with one dofile.
+-- Workspace rules and keys. bindings.lua loads this with one guarded dofile.
 -- The layout file is the list of names. This file does not name monitors.
 
-local berth = dofile((os.getenv("HOME") or "") .. "/.config/omarchy/plugins/hamza.berth/layout.lua")
+local function script_dir()
+  local info = debug and debug.getinfo and debug.getinfo(1, "S")
+  local source = info and info.source or ""
+  if source:sub(1, 1) == "@" then
+    local dir = source:sub(2):match("(.*/)")
+    if dir then return dir end
+  end
+  return (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/hamza.berth/"
+end
+
+local berth = dofile(script_dir() .. "layout.lua")
 
 local function live_monitors()
   local list = {}
@@ -16,7 +26,7 @@ local function live_monitors()
 end
 
 local function berth_plan()
-  return berth.assign(berth.read(berth.path()), live_monitors())
+  return berth.assign(berth.read_default(), live_monitors())
 end
 
 local function apply_workspace_rules(plan)
@@ -32,6 +42,11 @@ local function apply_workspace_rules(plan)
   end
 end
 
+local function is_omarchy_workspace_key(key)
+  local code = tonumber(tostring(key or ""):match("^code:(%d+)$"))
+  return code ~= nil and code >= 10 and code <= 19
+end
+
 local function refresh_rules()
   apply_workspace_rules(berth_plan())
 end
@@ -44,16 +59,22 @@ hl.on("monitor.removed", refresh_rules)
 for _, workspace in ipairs(initial.rows) do
   if workspace.key ~= "" then
     local id = "name:" .. workspace.name
-    if workspace.key == "code:10" or workspace.key == "code:11" then
+    -- Omarchy binds top-row 1-0 (code:10..code:19) across all three combos.
+    if is_omarchy_workspace_key(workspace.key) then
       hl.unbind("SUPER + " .. workspace.key)
+      hl.unbind("SUPER + SHIFT + " .. workspace.key)
+      hl.unbind("SUPER + SHIFT + ALT + " .. workspace.key)
     end
     o.bind("SUPER + " .. workspace.key, "Workspace " .. workspace.name, hl.dsp.focus({ workspace = id }))
-    if workspace.key ~= "code:10" and workspace.key ~= "code:11" then
-      o.bind(
-        "SUPER + SHIFT + " .. workspace.key,
-        "Move window to " .. workspace.name,
-        hl.dsp.window.move({ workspace = id })
-      )
-    end
+    o.bind(
+      "SUPER + SHIFT + " .. workspace.key,
+      "Move window to " .. workspace.name,
+      hl.dsp.window.move({ workspace = id })
+    )
+    o.bind(
+      "SUPER + SHIFT + ALT + " .. workspace.key,
+      "Move window silently to " .. workspace.name,
+      hl.dsp.window.move({ workspace = id, follow = false })
+    )
   end
 end

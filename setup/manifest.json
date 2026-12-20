@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "hamza.berth.setup",
-  "name": "Berth setup",
-  "version": "1.0.0",
+  "name": "Berth setup button",
+  "version": "1.1.0",
   "author": "Hamza Hed Messaoud",
-  "description": "Open the Berth workspace setup panel.",
+  "description": "Edit icon for the Berth workspace setup panel. Place it anywhere on the bar. Requires the hamza.berth plugin.",
   "kinds": [
     "bar-widget"
   ],
@@ -12,8 +12,8 @@
     "barWidget": "SetupButton.qml"
   },
   "barWidget": {
-    "displayName": "Berth setup",
-    "description": "Open the Berth workspace setup panel.",
+    "displayName": "Berth setup button",
+    "description": "Edit icon that opens the Berth workspace setup panel.",
     "category": "Compositor",
     "defaultSection": "right",
     "allowMultiple": false

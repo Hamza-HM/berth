@@ -11,45 +11,113 @@ import "Setup.js" as Setup
 
 Panel {
   id: root
-  moduleName: "hamza.berth.setup"
+  moduleName: "hamza.berth"
   manageIpc: false
 
   property var anchorItem: null
   property var hostWidget: null
   property var sections: []
   property var layoutScreens: []
+  property bool hasPrimaryLayout: false
+  property string primaryLayoutText: ""
+  property string legacyLayoutText: ""
   property string bindingsText: ""
-  property string notice: ""
+  property string noticeKey: ""
+  property var noticeArgs: []
   property bool noticeIsError: false
   property bool confirming: false
   property bool saving: false
   property bool savedFlash: false
+  property bool dirty: false
+  property string reloadReason: ""
   property var flashScreen: null
   property int editRevision: 0
+  property int activeInputCount: 0
 
-  // Hyprland drops the mouse release when a click also focuses the window
-  // under this panel. Buttons that wait for the release ignore that click.
-  component ActOnPress: MouseArea {
-    anchors.fill: parent
-    z: 1
-    preventStealing: true
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    signal act()
-    onContainsMouseChanged: parent.hasCursor = containsMouse
-    onPressed: act()
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
   }
 
-  readonly property string layoutPath: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/layout.json"
-  readonly property string fileWrite: "dir=${1%/*}; mkdir -p -- \"$dir\"; tmp=$1.tmp; printf '%s' \"$2\" > \"$tmp\" && mv -- \"$tmp\" \"$1\""
+  readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+  readonly property string layoutPath: configHome + "/omarchy/berth/layout.json"
+  readonly property string legacyLayoutPath: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/layout.json"
+  readonly property string fileWrite: "dir=${1%/*}; mkdir -p -- \"$dir\" || exit 1; tmp=$(mktemp \"${1}.tmp.XXXXXX\") || exit 1; if printf '%s' \"$2\" > \"$tmp\" && mv -- \"$tmp\" \"$1\"; then exit 0; else rm -f -- \"$tmp\"; exit 1; fi"
   readonly property string bindingsPath: Quickshell.env("HOME") + "/.config/hypr/bindings.lua"
   readonly property bool bindingsReady: Setup.bindingsInstalled(bindingsText)
   readonly property color ink: bar ? bar.foreground : Commons.Color.foreground
   readonly property color quiet: Qt.darker(ink, 1.45)
 
+  readonly property string noticeText: {
+    if (noticeKey === "") return bindingsReady ? strings.t("setup.bindingsReady") : ""
+    var out = strings.t(noticeKey)
+    var args = noticeArgs || []
+    for (var i = 0; i < args.length; i++) {
+      var arg = args[i]
+      if (arg && typeof arg === "object") {
+        if (arg.kind === "key") arg = formatKeyLabel(arg.value)
+        else if (arg.kind === "number") arg = Commons.I18n.formatNumber(arg.value)
+        else if (arg.kind === "t") arg = strings.t(arg.key)
+      }
+      out = out.arg(String(arg))
+    }
+    return out
+  }
+
+  onOpenedChanged: {
+    if (!opened) activeInputCount = 0
+  }
+
+  function formatKeyLabel(key) {
+    return Setup.keyLabel(key, strings.t("setup.numpad"), strings.t("setup.clickOnly"))
+  }
+
+  function setNotice(key, args, isError) {
+    noticeKey = key || ""
+    noticeArgs = args || []
+    noticeIsError = !!isError
+  }
+
+  function clearNotice() {
+    noticeKey = ""
+    noticeArgs = []
+    noticeIsError = false
+  }
+
+  function showSetupError(result) {
+    if (!result || result.ok) return
+    var code = String(result.error || "")
+    if (code === "pressKey") {
+      setNotice("error.pressKey", [], true)
+    } else if (code === "keyInUse") {
+      var owner = result.name ? String(result.name) : { kind: "t", key: "setup.anotherWorkspace" }
+      setNotice("error.keyInUse", [{ kind: "key", value: result.key }, owner], true)
+    } else if (code === "rowMissing") {
+      setNotice("error.rowMissing", [], true)
+    } else if (code === "duplicateName") {
+      setNotice("error.duplicateName", [String(result.name || "")], true)
+    } else if (code === "nameTooLong") {
+      setNotice("error.nameTooLong", [{ kind: "number", value: result.max }], true)
+    } else if (code === "invalidName") {
+      setNotice("error.invalidName", [], true)
+    } else if (code === "reservedName") {
+      setNotice("error.reservedName", [], true)
+    } else if (code === "invalidKey") {
+      setNotice("error.invalidKey", [], true)
+    } else if (code === "tooManyWorkspaces") {
+      setNotice("error.tooManyWorkspaces", [{ kind: "number", value: result.max }], true)
+    } else if (code === "tooManyScreens") {
+      setNotice("error.tooManyScreens", [{ kind: "number", value: result.max }], true)
+    } else {
+      setNotice("error.saveFailed", [], true)
+    }
+  }
+
   function open() {
+    dirty = false
+    activeInputCount = 0
     reloadDraft()
-    notice = ""
+    clearNotice()
     savedFlash = false
     confirming = false
     controller.show()
@@ -77,6 +145,7 @@ Panel {
 
   function reloadDraft() {
     sections = Setup.draft(Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
+    dirty = false
   }
 
   function flash(connector) {
@@ -95,14 +164,12 @@ Panel {
     if (saving || layoutWrite.running) return
     var result = Setup.save(sections, Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
     if (!result.ok) {
-      notice = result.message
-      noticeIsError = true
+      showSetupError(result)
       return
     }
     saving = true
     savedFlash = false
-    notice = ""
-    noticeIsError = false
+    clearNotice()
     layoutWrite.payload = JSON.stringify(result.layout, null, 2) + "\n"
     layoutWrite.running = true
   }
@@ -110,17 +177,15 @@ Panel {
   function finishSave(code) {
     if (code !== 0) {
       saving = false
-      notice = "Could not save."
-      noticeIsError = true
+      setNotice("error.saveFailed", [], true)
       return
     }
-    try {
-      layoutScreens = JSON.parse(layoutWrite.payload).screens || []
-    } catch (e) {
-      layoutScreens = []
-    }
+    hasPrimaryLayout = true
+    primaryLayoutText = layoutWrite.payload
+    applyEffectiveLayout()
     reloadDraft()
     if (bindingsReady) {
+      reloadReason = "save"
       reloadHypr.running = true
       return
     }
@@ -129,8 +194,7 @@ Panel {
 
   function markSaved() {
     saving = false
-    notice = ""
-    noticeIsError = false
+    clearNotice()
     savedFlash = true
     savedTimer.restart()
   }
@@ -141,32 +205,57 @@ Panel {
     bindingsWrite.running = true
   }
 
+  function applyEffectiveLayout() {
+    var raw = hasPrimaryLayout ? primaryLayoutText : legacyLayoutText
+    var parsed
+    try {
+      parsed = JSON.parse(String(raw || ""))
+    } catch (e) {
+      parsed = null
+    }
+    layoutScreens = parsed && Array.isArray(parsed.screens) ? parsed.screens : []
+  }
+
   FileView {
     id: layoutFile
     path: root.layoutPath
     watchChanges: true
+    printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      root.applyLayout(text())
-      if (root.opened) root.reloadDraft()
+      root.hasPrimaryLayout = true
+      root.primaryLayoutText = String(text() || "")
+      root.applyEffectiveLayout()
+      if (root.opened && !root.dirty) root.reloadDraft()
     }
-    onLoadFailed: root.applyLayout("")
+    onLoadFailed: {
+      root.hasPrimaryLayout = false
+      root.primaryLayoutText = ""
+      root.applyEffectiveLayout()
+      if (root.opened && !root.dirty) root.reloadDraft()
+    }
   }
 
-  function applyLayout(content) {
-    var parsed
-    try {
-      parsed = JSON.parse(String(content || ""))
-    } catch (e) {
-      parsed = null
+  FileView {
+    id: legacyLayoutFile
+    path: root.legacyLayoutPath
+    watchChanges: false
+    printErrors: false
+    onLoaded: {
+      root.legacyLayoutText = String(text() || "")
+      if (!root.hasPrimaryLayout) {
+        root.applyEffectiveLayout()
+        if (root.opened && !root.dirty) root.reloadDraft()
+      }
     }
-    layoutScreens = parsed && parsed.screens ? parsed.screens : []
+    onLoadFailed: root.legacyLayoutText = ""
   }
 
   FileView {
     id: bindingsFile
     path: root.bindingsPath
     watchChanges: true
+    printErrors: false
     onFileChanged: reload()
     onLoaded: root.bindingsText = String(text() || "")
     onLoadFailed: root.bindingsText = ""
@@ -186,12 +275,12 @@ Panel {
     onExited: function(code) {
       root.confirming = false
       if (code !== 0) {
-        root.notice = "Could not update the keybindings."
-        root.noticeIsError = true
+        root.setNotice("error.bindingsFailed", [], true)
         return
       }
-      root.notice = "Keybindings added."
-      root.noticeIsError = false
+      root.bindingsText = bindingsWrite.payload
+      root.setNotice("notice.bindingsAdded", [], false)
+      root.reloadReason = "bindings"
       reloadHypr.running = true
     }
   }
@@ -200,14 +289,18 @@ Panel {
     id: reloadHypr
     command: ["hyprctl", "reload"]
     onExited: function(code) {
-      if (!root.saving) return
-      if (code !== 0) {
-        root.saving = false
-        root.notice = "Saved, but the keybindings did not reload."
-        root.noticeIsError = true
-        return
+      var reason = root.reloadReason
+      root.reloadReason = ""
+      if (reason === "save") {
+        if (code !== 0) {
+          root.saving = false
+          root.setNotice("error.reloadAfterSaveFailed", [], true)
+          return
+        }
+        root.markSaved()
+      } else if (reason === "bindings" && code !== 0) {
+        root.setNotice("error.reloadAfterBindingsFailed", [], true)
       }
-      root.markSaved()
     }
   }
 
@@ -255,14 +348,15 @@ Panel {
     owner: root.hostWidget || root
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
+    focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(420))
-    contentHeight: panel.fittedContentHeight(editor.implicitHeight, Style.space(560))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(560))
 
-    PanelKeyCatcher {
+    content: PanelKeyCatcher {
       id: keyCatcher
+      implicitHeight: editor.implicitHeight
       anchors.fill: parent
-      blocked: true
+      blocked: root.activeInputCount > 0
       onCloseRequested: root.close()
 
       Flickable {
@@ -283,29 +377,26 @@ Panel {
             width: parent.width
             spacing: Style.space(4)
 
-            Text {
-              text: "Workspaces"
+            PlainText {
+              text: strings.t("setup.title")
               color: root.ink
-              font.family: Style.font.family
               font.pixelSize: Style.font.title
             }
-            Text {
+            PlainText {
               width: parent.width
               wrapMode: Text.WordWrap
-              text: "Name the workspaces on each screen. Click a key, then press the new one."
+              text: strings.t("setup.subtitle")
               color: root.quiet
-              font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
             }
           }
 
-          Text {
+          PlainText {
             visible: root.sections.length === 0
             width: parent.width
             wrapMode: Text.WordWrap
-            text: "No screen is connected."
+            text: strings.t("setup.noScreens")
             color: root.ink
-            font.family: Style.font.family
             font.pixelSize: Style.font.body
           }
 
@@ -330,7 +421,7 @@ Panel {
 
                 PanelSectionHeader {
                   id: screenTitle
-                  text: sectionBox.modelData.model || "Screen"
+                  text: sectionBox.modelData.model || strings.t("setup.defaultScreen")
                   foreground: root.ink
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
@@ -340,20 +431,20 @@ Panel {
                   id: showButton
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  text: "Show"
+                  text: strings.t("setup.show")
                   fontSize: Style.font.bodySmall
                   foreground: root.quiet
                   verticalPadding: 0
                   horizontalPadding: Style.space(4)
-                  ActOnPress { onAct: root.flash(sectionBox.modelData.connector) }
+                  focusable: true
+                  onClicked: root.flash(sectionBox.modelData.connector)
                 }
               }
 
-              Text {
+              PlainText {
                 visible: sectionBox.modelData.twin
-                text: "Same model as another screen"
+                text: strings.t("setup.sameModel")
                 color: root.quiet
-                font.family: Style.font.family
                 font.pixelSize: Style.font.caption
               }
 
@@ -371,47 +462,53 @@ Panel {
                     id: nameField
                     width: nameRow.width - keyText.width - homeButton.width - removeButton.width - nameRow.spacing * 3
                     text: nameRow.modelData.name
-                    placeholderText: "Name"
+                    placeholderText: strings.t("setup.namePlaceholder")
                     foreground: root.ink
                     verticalPadding: Style.space(4)
+                    maximumLength: 40
+                    onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
+                    Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
                     Keys.onEscapePressed: root.close()
                     onTextEdited: nameField.keepName()
                     onEditingFinished: nameField.keepName()
                     function keepName() {
-                      var rows = root.sections[sectionBox.index].workspaces
+                      var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
                       if (rows && rows[nameRow.index]) rows[nameRow.index].name = text
+                      root.dirty = true
                       root.editRevision += 1
                     }
                   }
 
                   Item {
                     id: keyText
-                    readonly property string label: {
+                    readonly property string assignedKey: {
                       var bump = root.editRevision
-                      return Setup.keyLabel(Setup.rowKey(root.sections, sectionBox.index, nameRow.index))
+                      return Setup.rowKey(root.sections, sectionBox.index, nameRow.index)
                     }
+                    readonly property string label: root.formatKeyLabel(assignedKey)
                     width: Style.space(88)
                     height: nameField.implicitHeight
                     anchors.verticalCenter: parent.verticalCenter
                     activeFocusOnTab: true
+                    onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
+                    Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
 
-                    Text {
+                    PlainText {
                       anchors.fill: parent
-                      horizontalAlignment: Text.AlignRight
+                      horizontalAlignment: LayoutMirroring.enabled ? Text.AlignLeft : Text.AlignRight
                       verticalAlignment: Text.AlignVCenter
-                      text: keyText.activeFocus ? "Press a key" : (keyText.label !== "Click only" ? keyText.label : "Set")
+                      text: keyText.activeFocus
+                        ? strings.t("setup.pressKey")
+                        : (keyText.assignedKey !== "" ? keyText.label : strings.t("setup.setKey"))
                       color: keyText.activeFocus ? root.ink : root.quiet
-                      font.family: Style.font.family
                       font.pixelSize: Style.font.caption
                       elide: Text.ElideRight
                     }
 
                     MouseArea {
                       anchors.fill: parent
-                      z: 1
-                      preventStealing: true
                       cursorShape: Qt.PointingHandCursor
-                      onPressed: keyText.forceActiveFocus()
+                      onClicked: keyText.forceActiveFocus()
                     }
 
                     Keys.onPressed: function(event) {
@@ -428,14 +525,13 @@ Panel {
                       nameField.keepName()
                       var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key)
                       if (!result.ok) {
-                        root.notice = result.message
-                        root.noticeIsError = true
+                        root.showSetupError(result)
                       } else {
-                        var rows = root.sections[sectionBox.index].workspaces
+                        var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
                         if (rows && rows[nameRow.index]) rows[nameRow.index].key = key
+                        root.dirty = true
                         root.editRevision += 1
-                        root.notice = "Save to use Super + " + Setup.keyLabel(key) + "."
-                        root.noticeIsError = false
+                        root.setNotice("notice.keyPendingSave", [{ kind: "key", value: key }], false)
                       }
                       keyText.focus = false
                       event.accepted = true
@@ -450,61 +546,76 @@ Panel {
                     }
                     anchors.verticalCenter: parent.verticalCenter
                     iconText: marked ? "●" : "○"
-                    tooltipText: "Home"
+                    tooltipText: strings.t("setup.homeTooltip")
                     foreground: marked ? root.ink : root.quiet
                     hoverColor: root.ink
-                    ActOnPress { onAct: root.sections = Setup.setHome(root.sections, sectionBox.index, nameRow.index) }
+                    focusable: true
+                    onClicked: {
+                      root.dirty = true
+                      root.sections = Setup.setHome(root.sections, sectionBox.index, nameRow.index)
+                    }
                   }
 
                   PanelActionButton {
                     id: removeButton
                     anchors.verticalCenter: parent.verticalCenter
                     iconText: "–"
-                    tooltipText: "Remove"
+                    tooltipText: strings.t("setup.removeTooltip")
                     foreground: root.ink
-                    ActOnPress { onAct: root.sections = Setup.removeWorkspace(root.sections, sectionBox.index, nameRow.index) }
+                    focusable: true
+                    onClicked: {
+                      root.dirty = true
+                      root.sections = Setup.removeWorkspace(root.sections, sectionBox.index, nameRow.index)
+                    }
                   }
                 }
               }
 
               Button {
-                text: "Add workspace"
+                text: strings.t("setup.addWorkspace")
                 fontSize: Style.font.bodySmall
                 foreground: root.quiet
                 verticalPadding: Style.space(2)
-                ActOnPress { onAct: root.sections = Setup.addWorkspace(root.sections, sectionBox.index) }
+                focusable: true
+                onClicked: {
+                  root.dirty = true
+                  root.sections = Setup.addWorkspace(root.sections, sectionBox.index)
+                }
               }
             }
           }
 
           Button {
-            readonly property string label: root.saving ? "Saving" : (root.savedFlash ? "Saved" : "Save")
+            readonly property string label: root.saving
+              ? strings.t("setup.saving")
+              : (root.savedFlash ? strings.t("setup.saved") : strings.t("setup.save"))
             width: Style.space(112)
             text: label
             iconText: root.saving ? "\uf110" : ""
             iconSize: fontSize
             iconSpinning: root.saving
             bordered: true
-            ActOnPress { onAct: root.commit() }
+            focusable: true
+            onClicked: root.commit()
           }
 
-          Text {
+          PlainText {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: root.notice !== "" ? root.notice : (root.bindingsReady ? "Keybindings are in place." : "")
+            text: root.noticeText
             visible: text !== ""
             color: root.noticeIsError ? Commons.Color.urgent : root.quiet
-            font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
 
           Button {
             visible: !root.bindingsReady && !root.confirming
-            text: "Add keybindings"
+            text: strings.t("setup.addBindings")
             fontSize: Style.font.bodySmall
             foreground: root.quiet
             verticalPadding: Style.space(2)
-            ActOnPress { onAct: root.confirming = true }
+            focusable: true
+            onClicked: root.confirming = true
           }
 
           Column {
@@ -512,12 +623,11 @@ Panel {
             width: parent.width
             spacing: Style.space(8)
 
-            Text {
+            PlainText {
               width: parent.width
               wrapMode: Text.WordWrap
-              text: "This adds one line to bindings.lua. Your other keys stay as they are."
+              text: strings.t("setup.bindingsConfirm")
               color: root.ink
-              font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
             }
 
@@ -525,18 +635,20 @@ Panel {
               spacing: Style.space(8)
 
               Button {
-                text: "Add"
+                text: strings.t("setup.confirmAdd")
                 fontSize: Style.font.bodySmall
                 foreground: root.ink
                 verticalPadding: Style.space(2)
-                ActOnPress { onAct: root.installBindings() }
+                focusable: true
+                onClicked: root.installBindings()
               }
               Button {
-                text: "Cancel"
+                text: strings.t("setup.cancel")
                 fontSize: Style.font.bodySmall
                 foreground: root.quiet
                 verticalPadding: Style.space(2)
-                ActOnPress { onAct: root.confirming = false }
+                focusable: true
+                onClicked: root.confirming = false
               }
             }
           }

@@ -7,7 +7,23 @@ function load(file, names) {
 }
 
 const layout = load("Layout.js", ["matches", "normalize"])
-const setup = load("Setup.js", ["draft", "save", "addWorkspace", "removeWorkspace", "setHome", "rowKey", "keyLabel", "keyFromScan", "setRowKey", "bindingsInstalled", "withBindings"])
+const setup = load("Setup.js", [
+  "MAX_NAME_LENGTH",
+  "MAX_WORKSPACES_PER_SCREEN",
+  "draft",
+  "save",
+  "addWorkspace",
+  "removeWorkspace",
+  "setHome",
+  "rowKey",
+  "keyLabel",
+  "keyFromScan",
+  "setRowKey",
+  "validateWorkspaceName",
+  "validateKey",
+  "bindingsInstalled",
+  "withBindings"
+])
 
 let failed = 0
 function check(condition, message) {
@@ -52,6 +68,19 @@ const unplugged = setup.save(sections.filter((section) => section.model === "Wid
 const kept = unplugged.layout.screens.map((screen) => screen.model).sort().join(",")
 check(unplugged.ok && kept === "Tall,Wide", "a screen that is unplugged keeps its names")
 
+// Regression: an unplugged shorter-named model must not be dropped when a longer-named model is connected.
+const subStored = layout.normalize({
+  screens: [
+    { model: "Pro", serial: "000", home: "small", workspaces: [{ name: "small", key: "code:87" }] },
+    { model: "Pro Max", serial: "000", home: "big", workspaces: [{ name: "big", key: "code:88" }] }
+  ]
+})
+const subLive = [{ name: "DP-1", model: "Pro Max", description: "Vendor Pro Max 000", serial: "000", x: 0, y: 0 }]
+const subDraft = setup.draft(subStored, subLive, layout.matches)
+check(subDraft[0].model === "Pro Max" && subDraft[0].workspaces[0].name === "big", "draft binds the most specific matching model")
+const subSaved = setup.save(subDraft, subStored, subLive, layout.matches)
+check(subSaved.ok && subSaved.layout.screens.map((s) => s.model).sort().join(",") === "Pro,Pro Max", "saving with Pro Max connected preserves unplugged Pro screen")
+
 const twins = setup.draft(stored, [
   { name: "DP-7", model: "Wide", description: "Maker Wide 000", serial: "000", x: 0, y: 0 },
   { name: "DP-8", model: "Wide", description: "Maker Wide 000", serial: "000", x: 10, y: 0 }
@@ -67,7 +96,30 @@ const clash = setup.save([
   { connector: "DP-2", model: "Wide", serial: "000", twin: false, bound: true, home: "web", workspaces: [{ name: "web", key: "code:87" }] },
   { connector: "HDMI-A-1", model: "Tall", serial: "SERIAL", twin: false, bound: true, home: "web", workspaces: [{ name: "web", key: "" }] }
 ], [], monitors, layout.matches)
-check(!clash.ok && clash.message.indexOf("web") === 0, "a repeated name is refused")
+check(!clash.ok && clash.error === "duplicateName" && clash.name === "web", "a repeated name is refused with structured error")
+
+// Regression: workspace name bounds and Hyprland delimiter validation.
+const tooLong = setup.save([
+  { connector: "DP-2", model: "Wide", serial: "000", twin: false, bound: true, workspaces: [{ name: "a".repeat(setup.MAX_NAME_LENGTH + 1), key: "" }] }
+], [], monitors, layout.matches)
+check(!tooLong.ok && tooLong.error === "nameTooLong" && tooLong.max === setup.MAX_NAME_LENGTH, "overlong workspace names are refused")
+
+const withComma = setup.save([
+  { connector: "DP-2", model: "Wide", serial: "000", twin: false, bound: true, workspaces: [{ name: "a,b", key: "" }] }
+], [], monitors, layout.matches)
+check(!withComma.ok && withComma.error === "invalidName", "commas in workspace names are refused")
+
+const withSpecial = setup.save([
+  { connector: "DP-2", model: "Wide", serial: "000", twin: false, bound: true, workspaces: [{ name: "special:scratch", key: "" }] }
+], [], monitors, layout.matches)
+check(!withSpecial.ok && withSpecial.error === "reservedName", "special: prefix is refused")
+
+// Regression: markup-shaped input is preserved as plain data (rendered via PlainText).
+const markupName = "<img src=\"https://example.invalid/x\">"
+const markupSaved = setup.save([
+  { connector: "DP-2", model: "Wide", serial: "000", twin: false, bound: true, workspaces: [{ name: markupName, key: "code:87" }] }
+], [], monitors, layout.matches)
+check(markupSaved.ok && markupSaved.layout.screens[0].workspaces[0].name === markupName, "markup-shaped name stays intact as plain text data")
 
 check(setup.rowKey(homed, 1, 1) === "code:89", "a new name shows the key it will receive")
 check(setup.keyFromScan(10, 49) === "code:10", "the number row is stored as a Hyprland keycode")
@@ -77,10 +129,15 @@ check(setup.keyFromScan(42, 16777248) === "", "a modifier by itself is not a sho
 const keyed = setup.setRowKey(homed, 1, 1, "code:20")
 check(keyed.ok && keyed.sections[1].workspaces[1].key === "code:20", "a row can take a new key")
 const clashKey = setup.setRowKey(keyed.sections, 1, 2, "code:87")
-check(!clashKey.ok, "a key already used by another workspace is refused")
+check(!clashKey.ok && clashKey.error === "keyInUse" && clashKey.key === "code:87", "a key already used by another workspace is refused with structured error")
 check(setup.keyLabel("code:87") === "Numpad 1" && setup.keyLabel("code:38") === "A" && setup.keyLabel("") === "Click only", "keys are shown as numpad labels")
-check(!setup.bindingsInstalled("hl.unbind()") && setup.bindingsInstalled(setup.withBindings("")), "the keybinding line is added once")
-check(setup.withBindings(setup.withBindings("keep\n")).split("hyprland.lua").length === 2, "a second save does not add the line again")
+check(setup.keyLabel("code:87", "Pavé %1", "Clic seul") === "Pavé 1" && setup.keyLabel("", "Pavé %1", "Clic seul") === "Clic seul", "keyLabel supports localized templates")
+
+const bindingsOut = setup.withBindings("")
+check(!setup.bindingsInstalled("hl.unbind()") && setup.bindingsInstalled(bindingsOut), "the keybinding loader is added once")
+check(bindingsOut.indexOf("io.open(") !== -1, "the keybinding loader guards against missing plugin files")
+check(setup.withBindings(setup.withBindings("keep\n")).split("hyprland.lua").length === 2, "a second save does not add the loader again")
+check(setup.bindingsInstalled('dofile((os.getenv("HOME") or "") .. "/.config/omarchy/plugins/hamza.berth/hyprland.lua")'), "legacy one-liner bindings are still detected")
 
 if (failed) {
   console.error(failed + " failed")

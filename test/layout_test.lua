@@ -44,11 +44,71 @@ local unplugged = berth.assign(layout, { live[1] })
 check(unplugged.owner.chat == nil, "an unplugged panel does not claim a port")
 check(unplugged.reserved.chat == true, "an unplugged name stays reserved")
 
+-- Regression: substring model specificity regardless of order (parity with Layout.js).
+local sub_a = {
+  screens = {
+    { model = "Pro", serial = "000", home = "small", workspaces = { { name = "small", key = "code:87" } } },
+    { model = "Pro Max", serial = "000", home = "big", workspaces = { { name = "big", key = "code:88" } } },
+  },
+}
+local sub_b = { screens = { sub_a.screens[2], sub_a.screens[1] } }
+local sub_live = {
+  { name = "DP-1", description = "Vendor Pro 000", serial = "000" },
+  { name = "DP-2", description = "Vendor Pro Max 000", serial = "000" },
+}
+local sub_plan_a = berth.assign(sub_a, sub_live)
+local sub_plan_b = berth.assign(sub_b, sub_live)
+check(sub_plan_a.owner.small == "DP-1" and sub_plan_a.owner.big == "DP-2", "more specific model wins when shorter model is listed first")
+check(sub_plan_b.owner.small == "DP-1" and sub_plan_b.owner.big == "DP-2", "more specific model wins when longer model is listed first")
+
+-- Regression: malformed and truncated JSON must return nil instead of looping or throwing.
+local bad_inputs = {
+  "",
+  "   ",
+  "[1",
+  "{\"a\":1",
+  "{\"a\":",
+  "[1,]",
+  "{\"a\":1,}",
+  "{\"a\":\"unterminated",
+  "{} trailing",
+  "{\"a\":\"\\z\"}",
+  string.rep("[", 40) .. string.rep("]", 40),
+}
+for _, raw in ipairs(bad_inputs) do
+  check(berth.decode(raw) == nil, "malformed JSON returns nil safely: " .. raw:sub(1, 20))
+end
+
+-- Regression: unicode escapes (BMP and surrogate pairs) decode cleanly.
+local decoded = berth.decode('{"screens":[{"model":"Caf\\u00e9 \\uD83D\\uDE80","serial":"1","workspaces":[{"name":"dev","key":"code:87"}]}]}')
+check(decoded ~= nil and decoded.screens[1].model == "Café 🚀", "unicode escapes and surrogate pairs decode to UTF-8")
+
+-- Regression: invalid names and keys are filtered identically to Layout.js.
+local dirty = berth.normalize({
+  screens = {
+    {
+      model = "Panel",
+      serial = "000",
+      workspaces = {
+        { name = "ok", key = "code:87" },
+        { name = "bad,comma", key = "code:88" },
+        { name = "special:scratch", key = "code:89" },
+        { name = string.rep("a", 41), key = "code:83" },
+        { name = "plain", key = "bad key!" },
+      },
+    },
+  },
+})
+check(#dirty[1].names == 2 and dirty[1].names[1] == "ok" and dirty[1].names[2] == "plain", "invalid workspace names are dropped")
+check(dirty[1].keys[2] == "", "invalid keys are cleared during normalization")
+
 local example = berth.read((arg[0]:match("(.*/)") or "./") .. "../layout.example.json")
 local example_plan = berth.assign(example, {
   { name = "DP-1", description = "Example Maker Panel SERIAL", serial = "SERIAL" },
 })
 check(example_plan.owner.main == "DP-1", "the example layout binds its home workspace")
+
+check(berth.path():match("/omarchy/berth/layout%.json$") ~= nil, "config path lives outside the plugin folder")
 
 if failed > 0 then
   os.exit(1)

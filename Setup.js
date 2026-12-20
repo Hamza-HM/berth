@@ -1,20 +1,33 @@
 // Draft and save for the setup panel. Keys are filled in numpad order.
 // A name past the tenth workspace stays on the bar and has no key.
 
+var MAX_SCREENS = 16
+var MAX_WORKSPACES_PER_SCREEN = 32
+var MAX_NAME_LENGTH = 40
+var MAX_KEY_LENGTH = 32
+
 var numpadKeys = [
-  { key: "code:87", label: "Numpad 1" },
-  { key: "code:88", label: "Numpad 2" },
-  { key: "code:89", label: "Numpad 3" },
-  { key: "code:83", label: "Numpad 4" },
-  { key: "code:84", label: "Numpad 5" },
-  { key: "code:85", label: "Numpad 6" },
-  { key: "code:79", label: "Numpad 7" },
-  { key: "code:80", label: "Numpad 8" },
-  { key: "code:81", label: "Numpad 9" },
-  { key: "code:90", label: "Numpad 0" }
+  { key: "code:87", digit: "1" },
+  { key: "code:88", digit: "2" },
+  { key: "code:89", digit: "3" },
+  { key: "code:83", digit: "4" },
+  { key: "code:84", digit: "5" },
+  { key: "code:85", digit: "6" },
+  { key: "code:79", digit: "7" },
+  { key: "code:80", digit: "8" },
+  { key: "code:81", digit: "9" },
+  { key: "code:90", digit: "0" }
 ]
 
-var bindingsLine = "dofile((os.getenv(\"HOME\") or \"\") .. \"/.config/omarchy/plugins/hamza.berth/hyprland.lua\")"
+var bindingsSnippet = [
+  "-- Berth. The plugin owns the workspace rules and keys.",
+  "local berth = (os.getenv(\"HOME\") or \"\") .. \"/.config/omarchy/plugins/hamza.berth/hyprland.lua\"",
+  "local berth_file = io.open(berth, \"r\")",
+  "if berth_file then",
+  "  berth_file:close()",
+  "  dofile(berth)",
+  "end"
+].join("\n")
 
 // Qt's nativeScanCode is already the Hyprland code: number. Do not add 8.
 var modifierKeys = {
@@ -30,30 +43,59 @@ var modifierKeys = {
   16781571: true
 }
 
+function validateWorkspaceName(raw) {
+  var name = String(raw || "").trim()
+  if (!name) return { ok: true, name: "" }
+  if (name.length > MAX_NAME_LENGTH) {
+    return { ok: false, error: "nameTooLong", name: name, max: MAX_NAME_LENGTH }
+  }
+  if (/[\x00-\x1f\x7f,]/.test(name)) {
+    return { ok: false, error: "invalidName", name: name }
+  }
+  if (name.toLowerCase().indexOf("special:") === 0) {
+    return { ok: false, error: "reservedName", name: name }
+  }
+  return { ok: true, name: name }
+}
+
+function validateKey(raw) {
+  var key = String(raw || "").trim()
+  if (!key) return { ok: true, key: "" }
+  if (key.length > MAX_KEY_LENGTH) return { ok: false, error: "invalidKey", key: key }
+  if (/^code:[1-9][0-9]*$/.test(key) || /^[A-Za-z0-9_+-]+$/.test(key)) {
+    return { ok: true, key: key }
+  }
+  return { ok: false, error: "invalidKey", key: key }
+}
+
 function keyFromScan(scan, qtKey) {
   if (modifierKeys[qtKey]) return ""
   var code = Number(scan)
-  if (!isFinite(code) || code <= 0) return ""
+  if (!isFinite(code) || code <= 0 || Math.floor(code) !== code) return ""
   return "code:" + code
 }
 
 function setRowKey(sections, sectionIndex, rowIndex, key) {
-  var wanted = String(key || "")
-  if (!wanted) return { ok: false, message: "Press a key." }
+  var wanted = String(key || "").trim()
+  if (!wanted) return { ok: false, error: "pressKey" }
+  var checked = validateKey(wanted)
+  if (!checked.ok) return checked
   for (var s = 0; s < (sections || []).length; s++) {
     var rows = sections[s].workspaces || []
     for (var r = 0; r < rows.length; r++) {
       if (s === sectionIndex && r === rowIndex) continue
       if (String(rows[r].key || "") !== wanted) continue
-      var name = String(rows[r].name || "").trim() || "another workspace"
-      return { ok: false, message: keyLabel(wanted) + " is already used by " + name + "." }
+      var name = String(rows[r].name || "").trim()
+      return { ok: false, error: "keyInUse", key: wanted, name: name }
     }
   }
   var next = []
-  for (var i = 0; i < sections.length; i++) next.push(copySection(sections[i]))
-  if (!next[sectionIndex] || !next[sectionIndex].workspaces[rowIndex]) return { ok: false, message: "That row is gone." }
+  for (var i = 0; i < (sections || []).length; i++) next.push(copySection(sections[i]))
+  if (!next[sectionIndex] || !next[sectionIndex].workspaces[rowIndex]) {
+    return { ok: false, error: "rowMissing" }
+  }
   next[sectionIndex].workspaces[rowIndex].key = wanted
-  return { ok: true, sections: next }
+  return { ok: true, sections: next, key: wanted }
 }
 
 var keyNames = {
@@ -65,18 +107,28 @@ var keyNames = {
   "code:43": "H", "code:44": "J", "code:45": "K", "code:46": "L",
   "code:52": "Z", "code:53": "X", "code:54": "C", "code:55": "V", "code:56": "B",
   "code:57": "N", "code:58": "M",
-  "code:65": "Space", "code:36": "Enter", "code:22": "Backspace", "code:23": "Tab",
-  "code:86": "Numpad +", "code:82": "Numpad -", "code:63": "Numpad *", "code:106": "Numpad /",
-  "code:104": "Numpad Enter", "code:91": "Numpad ."
+  "code:65": "Space", "code:36": "Enter", "code:22": "Backspace", "code:23": "Tab"
 }
 
-function keyLabel(key) {
-  var value = String(key || "")
+var numpadExtra = {
+  "code:86": "+",
+  "code:82": "-",
+  "code:63": "*",
+  "code:106": "/",
+  "code:104": "Enter",
+  "code:91": "."
+}
+
+function keyLabel(key, numpadTemplate, clickOnlyLabel) {
+  var value = String(key || "").trim()
+  var tpl = numpadTemplate !== undefined ? String(numpadTemplate) : "Numpad %1"
+  var emptyLabel = clickOnlyLabel !== undefined ? String(clickOnlyLabel) : "Click only"
   for (var i = 0; i < numpadKeys.length; i++) {
-    if (numpadKeys[i].key === value) return numpadKeys[i].label
+    if (numpadKeys[i].key === value) return tpl.replace("%1", numpadKeys[i].digit)
   }
+  if (numpadExtra[value]) return tpl.replace("%1", numpadExtra[value])
   if (keyNames[value]) return keyNames[value]
-  return value ? value : "Click only"
+  return value ? value : emptyLabel
 }
 
 function bindingsInstalled(text) {
@@ -87,7 +139,7 @@ function withBindings(text) {
   if (bindingsInstalled(text)) return String(text || "")
   var base = String(text || "")
   if (base && base.charAt(base.length - 1) !== "\n") base += "\n"
-  return base + "\n-- Berth. The plugin owns the workspace rules and keys.\n" + bindingsLine + "\n"
+  return base + "\n" + bindingsSnippet + "\n"
 }
 
 function copySection(section) {
@@ -114,6 +166,38 @@ function hardwareMatch(entry, monitor, matches) {
   return matches(entry, { description: description, serial: String(monitor.serial || "") })
 }
 
+function isBlankSerial(serial) {
+  var value = String(serial || "").trim()
+  if (!value) return true
+  for (var i = 0; i < value.length; i++) {
+    if (value.charAt(i) !== "0") return false
+  }
+  return true
+}
+
+function bestMatchingEntries(entries, monitor, matches) {
+  var best = []
+  var bestHasSerial = false
+  var bestModelLen = -1
+  for (var e = 0; e < (entries || []).length; e++) {
+    var entry = entries[e]
+    if (!hardwareMatch(entry, monitor, matches)) continue
+    var hasSerial = !isBlankSerial(entry.serial)
+    var modelLen = String(entry.model || "").length
+    if (!best.length
+        || (hasSerial && !bestHasSerial)
+        || (hasSerial === bestHasSerial && modelLen > bestModelLen)) {
+      best = [entry]
+      bestHasSerial = hasSerial
+      bestModelLen = modelLen
+    } else if (hasSerial === bestHasSerial && modelLen === bestModelLen
+        && String(entry.model || "") === String(best[0].model || "")) {
+      best.push(entry)
+    }
+  }
+  return best
+}
+
 function draft(entries, monitors, matches) {
   var live = (monitors || []).slice().sort(function(a, b) {
     return (Number(a.x) || 0) - (Number(b.x) || 0) || (Number(a.y) || 0) - (Number(b.y) || 0)
@@ -121,10 +205,7 @@ function draft(entries, monitors, matches) {
   var sections = []
   for (var i = 0; i < live.length; i++) {
     var monitor = live[i]
-    var group = []
-    for (var e = 0; e < (entries || []).length; e++) {
-      if (hardwareMatch(entries[e], monitor, matches)) group.push(entries[e])
-    }
+    var group = bestMatchingEntries(entries, monitor, matches)
     var twin = false
     for (var n = 0; n < live.length; n++) {
       if (n !== i && hardwareMatch(group[0] || { model: monitor.model, serial: monitor.serial }, live[n], matches)) twin = true
@@ -171,6 +252,7 @@ function addWorkspace(sections, index) {
   var next = []
   for (var i = 0; i < sections.length; i++) next.push(copySection(sections[i]))
   if (!next[index]) return next
+  if (next[index].workspaces.length >= MAX_WORKSPACES_PER_SCREEN) return next
   next[index].workspaces.push({ name: "", key: "" })
   return next
 }
@@ -210,7 +292,7 @@ function rowKey(sections, sectionIndex, rowIndex) {
     var rows = sections[s].workspaces || []
     for (var r = 0; r < rows.length; r++) {
       if (!String(rows[r].name || "").trim()) continue
-      var key = String(rows[r].key || "")
+      var key = String(rows[r].key || "").trim()
       if (key) used[key] = true
       plan.push({ s: s, r: r, key: key })
     }
@@ -272,12 +354,19 @@ function save(sections, previousEntries, monitors, matches) {
     var rows = []
     var source = section.workspaces || []
     for (var r = 0; r < source.length; r++) {
-      var name = String(source[r].name || "").trim()
+      var checkedName = validateWorkspaceName(source[r].name)
+      if (!checkedName.ok) return checkedName
+      var name = checkedName.name
       if (!name) continue
+      if (rows.length >= MAX_WORKSPACES_PER_SCREEN) {
+        return { ok: false, error: "tooManyWorkspaces", max: MAX_WORKSPACES_PER_SCREEN }
+      }
+      var checkedKey = validateKey(source[r].key)
+      if (!checkedKey.ok) return checkedKey
       if (seen[name]) duplicate = name
       seen[name] = true
       var row = { name: name }
-      if (source[r].key) row.key = String(source[r].key)
+      if (checkedKey.key) row.key = checkedKey.key
       rows.push(row)
     }
     if (!rows.length) continue
@@ -290,13 +379,13 @@ function save(sections, previousEntries, monitors, matches) {
     var homeFound = false
     for (var h = 0; h < rows.length; h++) if (rows[h].name === preferred) homeFound = true
     var screen = {
-      make: String(section.make || ""),
-      model: String(section.model || ""),
-      serial: String(section.serial || ""),
+      make: String(section.make || "").trim(),
+      model: String(section.model || "").trim(),
+      serial: String(section.serial || "").trim(),
       home: homeFound ? preferred : rows[0].name,
       workspaces: rows
     }
-    if (section.twin) screen.connector = String(section.connector || "")
+    if (section.twin) screen.connector = String(section.connector || "").trim()
     screens.push(screen)
   }
 
@@ -304,7 +393,7 @@ function save(sections, previousEntries, monitors, matches) {
     var entry = previousEntries[p]
     var covered = false
     for (var m = 0; m < (monitors || []).length; m++) {
-      if (!hardwareMatch(entry, monitors[m], matches)) continue
+      if (bestMatchingEntries(previousEntries, monitors[m], matches).indexOf(entry) === -1) continue
       for (var s = 0; s < (sections || []).length; s++) {
         var edited = sections[s]
         if (String(edited.connector || "") !== String(monitors[m].name || "")) continue
@@ -321,9 +410,14 @@ function save(sections, previousEntries, monitors, matches) {
       if (seen[entry.names[u]]) duplicate = entry.names[u]
       seen[entry.names[u]] = true
     }
-    screens.push(screenFromEntry(entry))
+    if (screens.length < MAX_SCREENS) {
+      screens.push(screenFromEntry(entry))
+    }
   }
 
-  if (duplicate) return { ok: false, message: duplicate + " is used more than once." }
+  if (duplicate) return { ok: false, error: "duplicateName", name: duplicate }
+  if (screens.length > MAX_SCREENS) {
+    return { ok: false, error: "tooManyScreens", max: MAX_SCREENS }
+  }
   return { ok: true, layout: { screens: fillKeys(screens) } }
 }
