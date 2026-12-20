@@ -38,5 +38,12 @@
   "error.reservedName": "لا يمكن أن تبدأ أسماء مساحات العمل بـ special:.",
   "error.invalidKey": "لا يمكن استخدام هذا المفتاح كاختصار.",
   "error.tooManyWorkspaces": "يمكن للشاشة أن تحتوي على %1 مساحة عمل كحد أقصى.",
-  "error.tooManyScreens": "يمكن حفظ %1 شاشة كحد أقصى."
+  "error.tooManyScreens": "يمكن حفظ %1 شاشة كحد أقصى.",
+  "error.keyTaken": "‏%1 مستخدم بالفعل من قبل \"%2\".",
+  "notice.keyReplacesDefault": "‏%1 يحل محل \"%2\" في Omarchy. احفظ لاستخدامه.",
+  "notice.keysActive": "تم الحفظ. جميع المفاتيح فعّالة.",
+  "error.keysMissing": "تم الحفظ، لكن هذه المفاتيح ليست فعّالة بعد: %1.",
+  "notice.orphans": "ما زالت هناك نوافذ مفتوحة على: %1. ستبقى على مساحة عمل لم يعد Berth يديرها. احفظ مرة أخرى للمتابعة.",
+  "setup.shortcutsTooltip": "الانتقال إليها: Super + %1\nنقل نافذة: Super + Shift + %1\nنقلها والبقاء هنا: Super + Shift + Alt + %1",
+  "setup.noShortcut": "بالنقر فقط. لا يوجد اختصار."
 }

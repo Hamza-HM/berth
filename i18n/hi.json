@@ -38,5 +38,12 @@
   "error.reservedName": "वर्कस्पेस का नाम special: से शुरू नहीं हो सकता।",
   "error.invalidKey": "उस कुंजी को शॉर्टकट के रूप में उपयोग नहीं किया जा सकता।",
   "error.tooManyWorkspaces": "एक स्क्रीन पर अधिकतम %1 वर्कस्पेस हो सकते हैं।",
-  "error.tooManyScreens": "अधिकतम %1 स्क्रीन सहेजी जा सकती हैं।"
+  "error.tooManyScreens": "अधिकतम %1 स्क्रीन सहेजी जा सकती हैं।",
+  "error.keyTaken": "%1 का उपयोग पहले से \"%2\" कर रहा है।",
+  "notice.keyReplacesDefault": "%1, Omarchy के \"%2\" की जगह लेता है। उपयोग के लिए सहेजें।",
+  "notice.keysActive": "सहेजा गया। सभी कुंजियाँ सक्रिय हैं।",
+  "error.keysMissing": "सहेजा गया, लेकिन ये कुंजियाँ अभी सक्रिय नहीं हैं: %1।",
+  "notice.orphans": "इन पर अभी भी विंडो खुली हैं: %1। वे ऐसे वर्कस्पेस पर रहेंगी जिसे Berth अब प्रबंधित नहीं करता। जारी रखने के लिए फिर से सहेजें।",
+  "setup.shortcutsTooltip": "वहाँ जाएँ: Super + %1\nविंडो ले जाएँ: Super + Shift + %1\nले जाएँ, यहीं रहें: Super + Shift + Alt + %1",
+  "setup.noShortcut": "केवल क्लिक से। कोई शॉर्टकट नहीं।"
 }

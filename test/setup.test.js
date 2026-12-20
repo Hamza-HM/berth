@@ -22,7 +22,12 @@ const setup = load("Setup.js", [
   "validateWorkspaceName",
   "validateKey",
   "bindingsInstalled",
-  "withBindings"
+  "withBindings",
+  "parseBinds",
+  "keyConflict",
+  "missingBinds",
+  "orphanedWorkspaces",
+  "reservedKeys"
 ])
 
 let failed = 0
@@ -138,6 +143,64 @@ check(!setup.bindingsInstalled("hl.unbind()") && setup.bindingsInstalled(binding
 check(bindingsOut.indexOf("io.open(") !== -1, "the keybinding loader guards against missing plugin files")
 check(setup.withBindings(setup.withBindings("keep\n")).split("hyprland.lua").length === 2, "a second save does not add the loader again")
 check(setup.bindingsInstalled('dofile((os.getenv("HOME") or "") .. "/.config/omarchy/plugins/hamza.berth/hyprland.lua")'), "legacy one-liner bindings are still detected")
+
+// ---- Live binds: conflicts, verification, orphans, reserved keys ----------
+const binds = setup.parseBinds(JSON.stringify([
+  { modmask: 64, keycode: 12, description: "Switch to workspace 3" },
+  { modmask: 65, keycode: 12, description: "Move window to workspace 3" },
+  { modmask: 73, keycode: 12, description: "Move window silently to workspace 3" },
+  { modmask: 64, keycode: 40, description: "Launch editor" },
+  { modmask: 68, keycode: 12, description: "Bar panel 3" },
+  { modmask: 64, keycode: 87, description: "Workspace web" },
+  { modmask: 65, keycode: 87, description: "Move window to web" },
+  { modmask: 73, keycode: 87, description: "Move window silently to web" },
+  { modmask: 64, keycode: 0, key: "F5", description: "Reload thing" },
+  { modmask: 64, keycode: 0, key: "W", description: "Close window" },
+  { modmask: 64, keycode: 0, key: "RETURN", description: "Terminal" }
+]))
+check(binds.length === 11 && setup.parseBinds("not json").length === 0 && setup.parseBinds("{}").length === 0, "parseBinds accepts a list and ignores anything else")
+check(setup.keyConflict(binds, "code:12", []).kind === "omarchy", "a top-row key is reported as replacing Omarchy's workspace keys")
+check(setup.keyConflict(binds, "code:12", []).description === "Switch to workspace 3", "the replaced Omarchy bind is named")
+check(setup.keyConflict(binds, "code:40", []).kind === "other" && setup.keyConflict(binds, "code:40", []).description === "Launch editor", "a user bind on the key is a conflict")
+check(setup.keyConflict(binds, "code:87", ["web"]).kind === "none", "Berth's own binds are not a conflict")
+check(setup.keyConflict(binds, "code:87", ["other"]).kind === "other", "binds of an unknown name are a conflict")
+check(setup.keyConflict(binds, "code:13", []).kind === "none", "a free key has no conflict")
+check(setup.keyConflict(binds, "code:25", []).kind === "other" && setup.keyConflict(binds, "code:25", []).description === "Close window", "a code matches a bind that names the same key (W)")
+check(setup.keyConflict(binds, "code:36", []).description === "Terminal", "Enter matches a RETURN bind")
+check(setup.keyConflict(binds, "F5", []).kind === "other", "a named key is matched by name")
+check(setup.keyConflict(binds, "code:87", ["web"]).kind === "none" && setup.keyConflict([{ modmask: 64, keycode: 40, description: "Switch to workspace 3" }], "code:40", []).kind === "other", "stock workspace binds only count as replaceable on the top row")
+
+const live = [
+  { modmask: 64, keycode: 12, description: "Workspace douga" },
+  { modmask: 65, keycode: 12, description: "Move window to douga" },
+  { modmask: 73, keycode: 12, description: "Move window silently to douga" },
+  { modmask: 64, keycode: 87, description: "Workspace web" }
+]
+check(setup.missingBinds(live, [{ name: "douga", key: "code:12" }]).length === 0, "missingBinds is empty when all three binds are live")
+const miss = setup.missingBinds(live, [{ name: "web", key: "code:87" }, { name: "click", key: "" }, { name: "", key: "code:10" }])
+check(miss.length === 1 && miss[0].name === "web", "missingBinds reports a workspace with a missing combo and skips click-only rows")
+check(setup.missingBinds(live, [{ name: "douga", key: "code:13" }]).length === 1, "missingBinds checks the key as well as the name")
+
+const sectionsNow = [{ workspaces: [{ name: "web" }, { name: "dev2" }] }]
+const orphans = setup.orphanedWorkspaces(["web", "dev", "idle"], sectionsNow, [
+  { workspace: { name: "dev" } }, { workspace: { name: "dev" } }, { workspace: { name: "web" } }
+])
+check(orphans.length === 1 && orphans[0].name === "dev" && orphans[0].count === 2, "orphanedWorkspaces lists removed names that still hold windows")
+check(setup.orphanedWorkspaces(["a"], [{ workspaces: [{ name: "a" }] }], [{ workspace: { name: "a" } }]).length === 0, "a kept workspace is never an orphan")
+
+// A key held by an unplugged screen cannot be taken by a connected one.
+const prevR = layout.normalize({ screens: [
+  { model: "Wide", serial: "000", home: "web", workspaces: [{ name: "web", key: "code:87" }] },
+  { model: "Gone", serial: "999", home: "away", workspaces: [{ name: "away", key: "code:88" }] }
+] })
+const wideR = { name: "DP-1", description: "Maker Wide 000", model: "Wide", serial: "000", x: 0, y: 0 }
+const draftedR = setup.draft(prevR, [wideR], layout.matches)
+const reservedR = setup.reservedKeys(prevR, draftedR, [wideR], layout.matches)
+check(reservedR["code:88"] === "away" && !reservedR["code:87"], "reservedKeys holds the keys of unplugged screens only")
+const takenR = setup.setRowKey(draftedR, 0, 0, "code:88", reservedR)
+check(!takenR.ok && takenR.error === "keyInUse" && takenR.name === "away", "a connected screen cannot take an unplugged screen's key")
+check(setup.setRowKey(draftedR, 0, 0, "code:88").ok === true, "without reserved keys the same key is accepted (old behaviour)")
+check(setup.rowKey([{ workspaces: [{ name: "x", key: "" }] }], 0, 0, { "code:87": "a" }) === "code:88", "rowKey skips keys that an unplugged screen holds")
 
 if (failed) {
   console.error(failed + " failed")

@@ -47,6 +47,24 @@ local function is_omarchy_workspace_key(key)
   return code ~= nil and code >= 10 and code <= 19
 end
 
+-- Moves the active window by its address, as Omarchy's own move helper does,
+-- so a key press and the keybindings menu act on the same window.
+local function move_window(id, follow)
+  local function run()
+    local window = hl.get_active_window and hl.get_active_window() or nil
+    if not window or not window.address then return end
+    hl.dispatch(hl.dsp.window.move({ workspace = id, follow = follow, window = "address:" .. window.address }))
+  end
+  if type(o.bind_expressions) == "table" then
+    o.bind_expressions[run] = string.format(
+      "hl.dispatch(hl.dsp.window.move({ workspace = %q, follow = %s }))",
+      id,
+      tostring(follow)
+    )
+  end
+  return run
+end
+
 local function refresh_rules()
   apply_workspace_rules(berth_plan())
 end
@@ -66,15 +84,11 @@ for _, workspace in ipairs(initial.rows) do
       hl.unbind("SUPER + SHIFT + ALT + " .. workspace.key)
     end
     o.bind("SUPER + " .. workspace.key, "Workspace " .. workspace.name, hl.dsp.focus({ workspace = id }))
-    o.bind(
-      "SUPER + SHIFT + " .. workspace.key,
-      "Move window to " .. workspace.name,
-      hl.dsp.window.move({ workspace = id })
-    )
+    o.bind("SUPER + SHIFT + " .. workspace.key, "Move window to " .. workspace.name, move_window(id, true))
     o.bind(
       "SUPER + SHIFT + ALT + " .. workspace.key,
       "Move window silently to " .. workspace.name,
-      hl.dsp.window.move({ workspace = id, follow = false })
+      move_window(id, false)
     )
   end
 end

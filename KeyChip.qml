@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -12,6 +13,7 @@ BorderSurface {
   property string label: ""
   // Shown while the chip waits for a key.
   property string captureLabel: ""
+  property string tooltipText: ""
   property bool assigned: false
   property color foreground: Commons.Color.foreground
   property color accent: Commons.Color.accent
@@ -43,6 +45,27 @@ BorderSurface {
     onTapped: {
       root.forceActiveFocus()
       root.activated()
+    }
+  }
+
+  ToolTip {
+    visible: root.tooltipText !== "" && hover.hovered && !root.capturing
+    text: root.tooltipText
+    delay: 500
+    padding: 0
+    background: BorderSurface {
+      color: Commons.Color.tooltip.background
+      borderSpec: Border.flat(Commons.Color.tooltip.border, Math.max(1, Style.normalBorderWidth))
+      radius: 0
+    }
+    contentItem: PlainText {
+      text: root.tooltipText
+      color: Commons.Color.tooltip.text
+      font.pixelSize: Style.font.bodySmall
+      leftPadding: Style.spacing.controlPaddingX
+      rightPadding: Style.spacing.controlPaddingX
+      topPadding: Style.spacing.controlPaddingY
+      bottomPadding: Style.spacing.controlPaddingY
     }
   }
 

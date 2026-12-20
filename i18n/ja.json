@@ -38,5 +38,12 @@
   "error.reservedName": "ワークスペース名は special: で始められません。",
   "error.invalidKey": "そのキーはショートカットとして使えません。",
   "error.tooManyWorkspaces": "1 つの画面に設定できるワークスペースは最大 %1 個です。",
-  "error.tooManyScreens": "保存できる画面は最大 %1 台です。"
+  "error.tooManyScreens": "保存できる画面は最大 %1 台です。",
+  "error.keyTaken": "%1 は「%2」がすでに使用しています。",
+  "notice.keyReplacesDefault": "%1 は Omarchy の「%2」を置き換えます。使うには保存してください。",
+  "notice.keysActive": "保存しました。すべてのキーが有効です。",
+  "error.keysMissing": "保存しましたが、次のキーはまだ有効ではありません: %1。",
+  "notice.orphans": "次のワークスペースにまだウィンドウがあります: %1。Berth が管理しないワークスペースに残ります。続けるには、もう一度保存してください。",
+  "setup.shortcutsTooltip": "移動: Super + %1\nウィンドウを移動: Super + Shift + %1\n移動して今の場所に留まる: Super + Shift + Alt + %1",
+  "setup.noShortcut": "クリックのみ。ショートカットなし。"
 }

@@ -34,6 +34,19 @@ Panel {
   property string flashName: ""
   property int editRevision: 0
   property int activeInputCount: 0
+  // `hyprctl -j binds`, read when the panel opens and after a save.
+  property var liveBinds: []
+  // Workspace names when the draft was loaded, to spot a rename or removal.
+  property var baselineNames: []
+  // The orphan warning the user has already seen, so a second Save goes through.
+  property string confirmedOrphans: ""
+  property int verifyAttempts: 0
+  property var pendingLayout: null
+  // Keys held by screens that are not connected right now.
+  readonly property var reservedKeyMap: {
+    var bump = editRevision
+    return Setup.reservedKeys(Layout.normalize({ screens: layoutScreens }), sections, liveMonitors(), Layout.matches)
+  }
 
   Commons.Translations {
     id: strings
@@ -121,6 +134,8 @@ Panel {
     clearNotice()
     savedFlash = false
     confirming = false
+    confirmedOrphans = ""
+    refreshBinds("refresh")
     controller.show()
   }
 
@@ -146,7 +161,30 @@ Panel {
 
   function reloadDraft() {
     sections = Setup.draft(Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
+    baselineNames = Setup.namesOf(sections)
     dirty = false
+  }
+
+  // Every workspace name Berth has bound or is about to bind.
+  function berthNames() {
+    var names = Setup.namesOf(sections)
+    var screens = Layout.normalize({ screens: layoutScreens })
+    for (var i = 0; i < screens.length; i++) {
+      for (var n = 0; n < screens[i].names.length; n++) {
+        if (names.indexOf(screens[i].names[n]) === -1) names.push(screens[i].names[n])
+      }
+    }
+    return names
+  }
+
+  function refreshBinds(purpose) {
+    if (bindsProc.running) {
+      // A read already under way answers a verify too; the retry covers stale data.
+      if (purpose === "verify") bindsProc.purpose = "verify"
+      return
+    }
+    bindsProc.purpose = purpose || "refresh"
+    bindsProc.running = true
   }
 
   function flash(connector) {
@@ -163,16 +201,50 @@ Panel {
   }
 
   function commit() {
-    if (saving || layoutWrite.running) return
+    if (saving || layoutWrite.running || clientsProc.running) return
     var result = Setup.save(sections, Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
     if (!result.ok) {
       showSetupError(result)
       return
     }
+    pendingLayout = result.layout
     saving = true
     savedFlash = false
     clearNotice()
-    layoutWrite.payload = JSON.stringify(result.layout, null, 2) + "\n"
+    // A renamed or removed workspace may still hold windows: look first.
+    clientsProc.running = true
+  }
+
+  function afterClients(text) {
+    var clients = []
+    try {
+      var parsed = JSON.parse(String(text || ""))
+      if (Array.isArray(parsed)) clients = parsed
+    } catch (e) {
+      clients = []
+    }
+    var orphans = Setup.orphanedWorkspaces(baselineNames, sections, clients)
+    var signature = orphans.map(function(o) { return o.name }).join("|")
+    if (orphans.length > 0 && signature !== confirmedOrphans) {
+      confirmedOrphans = signature
+      saving = false
+      pendingLayout = null
+      var parts = []
+      for (var i = 0; i < orphans.length; i++) parts.push(orphans[i].name + " (" + orphans[i].count + ")")
+      setNotice("notice.orphans", [parts.join(", ")], true)
+      return
+    }
+    confirmedOrphans = ""
+    startWrite()
+  }
+
+  function startWrite() {
+    if (!pendingLayout) {
+      saving = false
+      return
+    }
+    layoutWrite.payload = JSON.stringify(pendingLayout, null, 2) + "\n"
+    pendingLayout = null
     layoutWrite.running = true
   }
 
@@ -199,6 +271,31 @@ Panel {
     clearNotice()
     savedFlash = true
     savedTimer.restart()
+  }
+
+  // After the reload, read the live binds back and make sure each keyed
+  // workspace really has its three. A short retry covers a slow reload.
+  function checkKeys() {
+    var rows = []
+    for (var s = 0; s < sections.length; s++) {
+      var list = sections[s].workspaces || []
+      for (var r = 0; r < list.length; r++) rows.push({ name: list[r].name, key: list[r].key })
+    }
+    var missing = Setup.missingBinds(liveBinds, rows)
+    if (missing.length === 0) {
+      markSaved()
+      setNotice("notice.keysActive", [], false)
+      return
+    }
+    if (verifyAttempts < 2) {
+      verifyAttempts += 1
+      verifyTimer.restart()
+      return
+    }
+    saving = false
+    var names = []
+    for (var m = 0; m < missing.length; m++) names.push(missing[m].name)
+    setNotice("error.keysMissing", [names.join(", ")], true)
   }
 
   function installBindings() {
@@ -299,11 +396,42 @@ Panel {
           root.setNotice("error.reloadAfterSaveFailed", [], true)
           return
         }
-        root.markSaved()
+        root.verifyAttempts = 0
+        root.refreshBinds("verify")
       } else if (reason === "bindings" && code !== 0) {
         root.setNotice("error.reloadAfterBindingsFailed", [], true)
       }
     }
+  }
+
+  Process {
+    id: bindsProc
+    property string purpose: "refresh"
+    command: ["hyprctl", "-j", "binds"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.liveBinds = Setup.parseBinds(text)
+        if (bindsProc.purpose === "verify") root.checkKeys()
+      }
+    }
+  }
+
+  Process {
+    id: clientsProc
+    command: ["hyprctl", "-j", "clients"]
+    stdout: StdioCollector {
+      onStreamFinished: root.afterClients(text)
+    }
+    onExited: function(code) {
+      if (code !== 0 && root.saving && !layoutWrite.running) root.afterClients("")
+    }
+  }
+
+  Timer {
+    id: verifyTimer
+    interval: 500
+    repeat: false
+    onTriggered: root.refreshBinds("verify")
   }
 
   Timer {
@@ -537,7 +665,7 @@ Panel {
                       id: keyChip
                       readonly property string assignedKey: {
                         var bump = root.editRevision
-                        return Setup.rowKey(root.sections, sectionBox.index, nameRow.index)
+                        return Setup.rowKey(root.sections, sectionBox.index, nameRow.index, root.reservedKeyMap)
                       }
                       anchors.verticalCenter: parent.verticalCenter
                       foreground: root.ink
@@ -545,6 +673,9 @@ Panel {
                       assigned: assignedKey !== ""
                       label: assignedKey !== "" ? root.formatKeyLabel(assignedKey) : strings.t("setup.setKey")
                       captureLabel: strings.t("setup.pressKey")
+                      tooltipText: assignedKey !== ""
+                        ? strings.t("setup.shortcutsTooltip").arg(root.formatKeyLabel(assignedKey))
+                        : strings.t("setup.noShortcut")
                       onActiveFocusChanged: root.activeInputCount = Math.max(0, root.activeInputCount + (activeFocus ? 1 : -1))
                       Component.onDestruction: if (activeFocus) root.activeInputCount = Math.max(0, root.activeInputCount - 1)
 
@@ -560,15 +691,22 @@ Panel {
                           return
                         }
                         nameField.keepName()
-                        var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key)
+                        var conflict = Setup.keyConflict(root.liveBinds, key, root.berthNames())
+                        var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key, root.reservedKeyMap)
                         if (!result.ok) {
                           root.showSetupError(result)
+                        } else if (conflict.kind === "other") {
+                          root.setNotice("error.keyTaken", [{ kind: "key", value: key }, conflict.description], true)
                         } else {
                           var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
                           if (rows && rows[nameRow.index]) rows[nameRow.index].key = key
                           root.dirty = true
                           root.editRevision += 1
-                          root.setNotice("notice.keyPendingSave", [{ kind: "key", value: key }], false)
+                          if (conflict.kind === "omarchy") {
+                            root.setNotice("notice.keyReplacesDefault", [{ kind: "key", value: key }, conflict.description], false)
+                          } else {
+                            root.setNotice("notice.keyPendingSave", [{ kind: "key", value: key }], false)
+                          }
                         }
                         keyChip.focus = false
                         event.accepted = true
@@ -720,7 +858,7 @@ Panel {
 
             PlainText {
               text: root.noticeIsError ? "\u{F0026}"
-                : (root.noticeKey === "" ? "\u{F012C}" : "\u{F02FD}")
+                : ((root.noticeKey === "" || root.noticeKey === "notice.keysActive") ? "\u{F012C}" : "\u{F02FD}")
               color: root.noticeIsError ? Commons.Color.urgent : root.quiet
               font.pixelSize: Style.font.icon
             }

@@ -38,5 +38,12 @@
   "error.reservedName": "Namen dürfen nicht mit special: beginnen.",
   "error.invalidKey": "Diese Taste kann nicht als Kürzel verwendet werden.",
   "error.tooManyWorkspaces": "Ein Bildschirm darf höchstens %1 Arbeitsflächen haben.",
-  "error.tooManyScreens": "Es können höchstens %1 Bildschirme gespeichert werden."
+  "error.tooManyScreens": "Es können höchstens %1 Bildschirme gespeichert werden.",
+  "error.keyTaken": "%1 wird bereits von \"%2\" verwendet.",
+  "notice.keyReplacesDefault": "%1 ersetzt Omarchys \"%2\". Zum Verwenden speichern.",
+  "notice.keysActive": "Gespeichert. Alle Tasten sind aktiv.",
+  "error.keysMissing": "Gespeichert, aber diese Tasten sind noch nicht aktiv: %1.",
+  "notice.orphans": "Auf diesen Arbeitsbereichen sind noch Fenster offen: %1. Sie bleiben auf einem Arbeitsbereich, den Berth nicht mehr verwaltet. Zum Fortfahren erneut speichern.",
+  "setup.shortcutsTooltip": "Hinwechseln: Super + %1\nFenster verschieben: Super + Shift + %1\nVerschieben, hier bleiben: Super + Shift + Alt + %1",
+  "setup.noShortcut": "Nur per Klick. Kein Kurzbefehl."
 }

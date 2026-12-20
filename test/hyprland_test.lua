@@ -26,6 +26,8 @@ local f = assert(io.open(tmp_layout, "w"))
 f:write(layout_json)
 f:close()
 
+_G.test_dispatched = {}
+_G.test_active_window = { address = "0xabc" }
 local rules = {}
 local unbinds = {}
 local binds = {}
@@ -46,19 +48,26 @@ _G.hl = {
   on = function(event, fn)
     hooks[event] = fn
   end,
+  get_active_window = function()
+    return _G.test_active_window
+  end,
+  dispatch = function(action)
+    table.insert(_G.test_dispatched, action)
+  end,
   dsp = {
     focus = function(spec)
       return { kind = "focus", workspace = spec.workspace }
     end,
     window = {
       move = function(spec)
-        return { kind = "move", workspace = spec.workspace, follow = spec.follow }
+        return { kind = "move", workspace = spec.workspace, follow = spec.follow, window = spec.window }
       end,
     },
   },
 }
 
 _G.o = {
+  bind_expressions = {},
   bind = function(combo, desc, action)
     binds[combo] = { desc = desc, action = action }
   end,
@@ -113,9 +122,24 @@ for _, item in ipairs(expected) do
   local b_move = binds["SUPER + SHIFT + " .. item.key]
   local b_silent = binds["SUPER + SHIFT + ALT + " .. item.key]
   check(b_focus and b_focus.action.kind == "focus" and b_focus.action.workspace == item.ws, "binds focus for " .. item.key)
-  check(b_move and b_move.action.kind == "move" and b_move.action.workspace == item.ws and b_move.action.follow == nil, "binds move for " .. item.key)
-  check(b_silent and b_silent.action.kind == "move" and b_silent.action.workspace == item.ws and b_silent.action.follow == false, "binds silent move for " .. item.key)
+  check(type(b_move and b_move.action) == "function", "binds move as a function for " .. item.key)
+  check(type(b_silent and b_silent.action) == "function", "binds silent move as a function for " .. item.key)
+  _G.test_dispatched = {}
+  b_move.action()
+  local moved = _G.test_dispatched[1]
+  check(moved and moved.kind == "move" and moved.workspace == item.ws and moved.follow == true and moved.window == "address:0xabc", "move acts on the active window by address and follows for " .. item.key)
+  _G.test_dispatched = {}
+  b_silent.action()
+  local stayed = _G.test_dispatched[1]
+  check(stayed and stayed.kind == "move" and stayed.workspace == item.ws and stayed.follow == false and stayed.window == "address:0xabc", "silent move does not follow for " .. item.key)
+  check(type(_G.o.bind_expressions[b_move.action]) == "string", "move registers a keybindings-menu expression for " .. item.key)
 end
+
+-- No active window: the move does nothing.
+_G.test_active_window = nil
+_G.test_dispatched = {}
+binds["SUPER + SHIFT + code:10"].action()
+check(#_G.test_dispatched == 0, "move without an active window dispatches nothing")
 
 -- Click-only workspace gets no keybindings.
 local total_binds = 0

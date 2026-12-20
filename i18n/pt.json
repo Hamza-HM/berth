@@ -38,5 +38,12 @@
   "error.reservedName": "Os nomes não podem começar com special:.",
   "error.invalidKey": "Essa tecla não pode ser usada como atalho.",
   "error.tooManyWorkspaces": "Uma tela pode ter no máximo %1 áreas de trabalho.",
-  "error.tooManyScreens": "No máximo %1 telas podem ser salvas."
+  "error.tooManyScreens": "No máximo %1 telas podem ser salvas.",
+  "error.keyTaken": "%1 já é usada por \"%2\".",
+  "notice.keyReplacesDefault": "%1 substitui \"%2\" do Omarchy. Guarde para a usar.",
+  "notice.keysActive": "Guardado. Todas as teclas estão ativas.",
+  "error.keysMissing": "Guardado, mas estas teclas ainda não estão ativas: %1.",
+  "notice.orphans": "Ainda há janelas abertas em: %1. Vão ficar numa área de trabalho que o Berth já não gere. Guarde novamente para continuar.",
+  "setup.shortcutsTooltip": "Ir para lá: Super + %1\nMover uma janela: Super + Shift + %1\nMovê-la e ficar aqui: Super + Shift + Alt + %1",
+  "setup.noShortcut": "Só com clique. Sem atalho."
 }

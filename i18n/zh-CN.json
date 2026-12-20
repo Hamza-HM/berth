@@ -38,5 +38,12 @@
   "error.reservedName": "工作区名称不能以 special: 开头。",
   "error.invalidKey": "该按键无法用作快捷键。",
   "error.tooManyWorkspaces": "单块屏幕最多支持 %1 个工作区。",
-  "error.tooManyScreens": "最多可保存 %1 块屏幕。"
+  "error.tooManyScreens": "最多可保存 %1 块屏幕。",
+  "error.keyTaken": "%1 已被“%2”使用。",
+  "notice.keyReplacesDefault": "%1 将替换 Omarchy 的“%2”。保存后生效。",
+  "notice.keysActive": "已保存。所有按键均已生效。",
+  "error.keysMissing": "已保存，但这些按键尚未生效：%1。",
+  "notice.orphans": "以下工作区仍有打开的窗口：%1。它们将留在 Berth 不再管理的工作区。再次保存以继续。",
+  "setup.shortcutsTooltip": "切换过去：Super + %1\n移动窗口：Super + Shift + %1\n移动但留在此处：Super + Shift + Alt + %1",
+  "setup.noShortcut": "仅可点击，没有快捷键。"
 }

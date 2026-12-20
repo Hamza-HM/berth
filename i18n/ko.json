@@ -38,5 +38,12 @@
   "error.reservedName": "작업 공간 이름은 special:로 시작할 수 없습니다.",
   "error.invalidKey": "해당 키는 단축키로 사용할 수 없습니다.",
   "error.tooManyWorkspaces": "화면당 최대 %1개의 작업 공간을 설정할 수 있습니다.",
-  "error.tooManyScreens": "최대 %1개의 화면만 저장할 수 있습니다."
+  "error.tooManyScreens": "최대 %1개의 화면만 저장할 수 있습니다.",
+  "error.keyTaken": "%1 키는 이미 \"%2\"에서 사용 중입니다.",
+  "notice.keyReplacesDefault": "%1 키가 Omarchy의 \"%2\"를 대체합니다. 사용하려면 저장하세요.",
+  "notice.keysActive": "저장했습니다. 모든 키가 활성화되었습니다.",
+  "error.keysMissing": "저장했지만 다음 키는 아직 활성화되지 않았습니다: %1.",
+  "notice.orphans": "다음 워크스페이스에 아직 창이 열려 있습니다: %1. 창은 Berth가 더 이상 관리하지 않는 워크스페이스에 남습니다. 계속하려면 다시 저장하세요.",
+  "setup.shortcutsTooltip": "이동: Super + %1\n창 이동: Super + Shift + %1\n창만 보내고 여기 머물기: Super + Shift + Alt + %1",
+  "setup.noShortcut": "클릭 전용. 단축키 없음."
 }

@@ -75,7 +75,22 @@ function keyFromScan(scan, qtKey) {
   return "code:" + code
 }
 
-function setRowKey(sections, sectionIndex, rowIndex, key) {
+// Keys held by screens that are not connected right now, from the saved layout:
+// { "code:87": "chat", ... }. They return when the screen does, so a connected
+// screen must not take them.
+function reservedKeys(previousEntries, sections, monitors, matches) {
+  var reserved = {}
+  var entries = uncoveredEntries(previousEntries, sections, monitors, matches)
+  for (var e = 0; e < entries.length; e++) {
+    for (var i = 0; i < entries[e].names.length; i++) {
+      var key = String(entries[e].keys[i] || "").trim()
+      if (key) reserved[key] = entries[e].names[i]
+    }
+  }
+  return reserved
+}
+
+function setRowKey(sections, sectionIndex, rowIndex, key, reserved) {
   var wanted = String(key || "").trim()
   if (!wanted) return { ok: false, error: "pressKey" }
   var checked = validateKey(wanted)
@@ -88,6 +103,9 @@ function setRowKey(sections, sectionIndex, rowIndex, key) {
       var name = String(rows[r].name || "").trim()
       return { ok: false, error: "keyInUse", key: wanted, name: name }
     }
+  }
+  if (reserved && Object.prototype.hasOwnProperty.call(reserved, wanted)) {
+    return { ok: false, error: "keyInUse", key: wanted, name: String(reserved[wanted] || "") }
   }
   var next = []
   for (var i = 0; i < (sections || []).length; i++) next.push(copySection(sections[i]))
@@ -285,8 +303,9 @@ function freeNumpad(used) {
   return pool
 }
 
-function rowKey(sections, sectionIndex, rowIndex) {
+function rowKey(sections, sectionIndex, rowIndex, reserved) {
   var used = {}
+  if (reserved) for (var held in reserved) used[held] = true
   var plan = []
   for (var s = 0; s < (sections || []).length; s++) {
     var rows = sections[s].workspaces || []
@@ -345,6 +364,31 @@ function fillKeys(screens) {
   return screens
 }
 
+// Saved entries the panel did not edit: screens that are unplugged, or that no
+// section covers. Save keeps them as they are.
+function uncoveredEntries(previousEntries, sections, monitors, matches) {
+  var kept = []
+  for (var p = 0; p < (previousEntries || []).length; p++) {
+    var entry = previousEntries[p]
+    var covered = false
+    for (var m = 0; m < (monitors || []).length; m++) {
+      if (bestMatchingEntries(previousEntries, monitors[m], matches).indexOf(entry) === -1) continue
+      for (var s = 0; s < (sections || []).length; s++) {
+        var edited = sections[s]
+        if (String(edited.connector || "") !== String(monitors[m].name || "")) continue
+        var typed = false
+        var editedRows = edited.workspaces || []
+        for (var er = 0; er < editedRows.length; er++) {
+          if (String(editedRows[er].name || "").trim()) typed = true
+        }
+        if (edited.bound || typed) covered = true
+      }
+    }
+    if (!covered) kept.push(entry)
+  }
+  return kept
+}
+
 function save(sections, previousEntries, monitors, matches) {
   var screens = []
   var seen = {}
@@ -389,23 +433,9 @@ function save(sections, previousEntries, monitors, matches) {
     screens.push(screen)
   }
 
-  for (var p = 0; p < (previousEntries || []).length; p++) {
-    var entry = previousEntries[p]
-    var covered = false
-    for (var m = 0; m < (monitors || []).length; m++) {
-      if (bestMatchingEntries(previousEntries, monitors[m], matches).indexOf(entry) === -1) continue
-      for (var s = 0; s < (sections || []).length; s++) {
-        var edited = sections[s]
-        if (String(edited.connector || "") !== String(monitors[m].name || "")) continue
-        var typed = false
-        var editedRows = edited.workspaces || []
-        for (var er = 0; er < editedRows.length; er++) {
-          if (String(editedRows[er].name || "").trim()) typed = true
-        }
-        if (edited.bound || typed) covered = true
-      }
-    }
-    if (covered) continue
+  var kept = uncoveredEntries(previousEntries, sections, monitors, matches)
+  for (var k = 0; k < kept.length; k++) {
+    var entry = kept[k]
     for (var u = 0; u < entry.names.length; u++) {
       if (seen[entry.names[u]]) duplicate = entry.names[u]
       seen[entry.names[u]] = true
@@ -420,4 +450,139 @@ function save(sections, previousEntries, monitors, matches) {
     return { ok: false, error: "tooManyScreens", max: MAX_SCREENS }
   }
   return { ok: true, layout: { screens: fillKeys(screens) } }
+}
+
+// ---- Live Hyprland binds (from `hyprctl -j binds`) -------------------------
+
+// Hyprland modmasks: SHIFT 1, ALT 8, SUPER 64. Berth binds three combos per key.
+var COMBOS = [
+  { mods: 64, describe: function(name) { return "Workspace " + name } },
+  { mods: 65, describe: function(name) { return "Move window to " + name } },
+  { mods: 73, describe: function(name) { return "Move window silently to " + name } }
+]
+
+var omarchyWorkspaceBind = /^(Switch to workspace|Move window to workspace|Move window silently to workspace) \d+$/
+
+function parseBinds(text) {
+  try {
+    var parsed = JSON.parse(String(text || ""))
+    return Array.isArray(parsed) ? parsed : []
+  } catch (e) {
+    return []
+  }
+}
+
+function isTopRowKey(key) {
+  var match = /^code:(\d+)$/.exec(String(key || ""))
+  return !!match && Number(match[1]) >= 10 && Number(match[1]) <= 19
+}
+
+// Another bind may name the same physical key by name (`SUPER + W`) while
+// Berth stores a code, so a code also matches the names a bind would use for it.
+var keyNameAliases = { "code:36": ["return", "enter"], "code:65": ["space"], "code:23": ["tab"], "code:22": ["backspace"] }
+
+function bindMatchesKey(bind, key) {
+  var wanted = String(key || "").trim()
+  var code = /^code:(\d+)$/.exec(wanted)
+  var named = String(bind.key || "").toLowerCase()
+  if (code) {
+    if (Number(bind.keycode) === Number(code[1])) return true
+    if (!named) return false
+    var names = (keyNameAliases[wanted] || []).slice()
+    if (keyNames[wanted]) names.push(String(keyNames[wanted]).toLowerCase())
+    return names.indexOf(named) !== -1
+  }
+  return !!wanted && named === wanted.toLowerCase()
+}
+
+function isBerthBind(description, names) {
+  for (var i = 0; i < (names || []).length; i++) {
+    var name = String(names[i] || "")
+    if (!name) continue
+    for (var c = 0; c < COMBOS.length; c++) {
+      if (description === COMBOS[c].describe(name)) return true
+    }
+  }
+  return false
+}
+
+// What else already answers Super, Super+Shift or Super+Shift+Alt on this key.
+// kind: "none"; "omarchy" for a stock workspace key that Berth replaces (only
+// the top row, which hyprland.lua unbinds first); "other" for anything else.
+function keyConflict(binds, key, berthNames) {
+  var result = { kind: "none", description: "" }
+  for (var i = 0; i < (binds || []).length; i++) {
+    var bind = binds[i]
+    var mods = Number(bind.modmask)
+    if (mods !== 64 && mods !== 65 && mods !== 73) continue
+    if (!bindMatchesKey(bind, key)) continue
+    var description = String(bind.description || bind.dispatcher || "")
+    if (isBerthBind(description, berthNames)) continue
+    if (isTopRowKey(key) && omarchyWorkspaceBind.test(description)) {
+      if (result.kind === "none") result = { kind: "omarchy", description: description }
+      continue
+    }
+    return { kind: "other", description: description }
+  }
+  return result
+}
+
+// Which of the three binds a keyed workspace should have are not live.
+// rows: [{ name, key }]. Returns [{ name, key }] for each workspace missing one.
+function missingBinds(binds, rows) {
+  var missing = []
+  for (var r = 0; r < (rows || []).length; r++) {
+    var name = String(rows[r].name || "").trim()
+    var key = String(rows[r].key || "").trim()
+    if (!name || !key) continue
+    var complete = true
+    for (var c = 0; c < COMBOS.length && complete; c++) {
+      var found = false
+      for (var b = 0; b < (binds || []).length; b++) {
+        var bind = binds[b]
+        if (Number(bind.modmask) !== COMBOS[c].mods) continue
+        if (String(bind.description || "") !== COMBOS[c].describe(name)) continue
+        if (!bindMatchesKey(bind, key)) continue
+        found = true
+        break
+      }
+      if (!found) complete = false
+    }
+    if (!complete) missing.push({ name: name, key: key })
+  }
+  return missing
+}
+
+// ---- Renamed or removed workspaces that still hold windows -----------------
+
+function namesOf(sections) {
+  var names = []
+  for (var s = 0; s < (sections || []).length; s++) {
+    var rows = sections[s].workspaces || []
+    for (var r = 0; r < rows.length; r++) {
+      var name = String(rows[r].name || "").trim()
+      if (name && names.indexOf(name) === -1) names.push(name)
+    }
+  }
+  return names
+}
+
+// baseline: names when the panel loaded; sections: the edited draft; clients:
+// `hyprctl -j clients`. Returns [{ name, count }] for names that disappeared
+// while windows are still open on them.
+function orphanedWorkspaces(baseline, sections, clients) {
+  var current = namesOf(sections)
+  var counts = {}
+  for (var c = 0; c < (clients || []).length; c++) {
+    var workspace = clients[c] && clients[c].workspace
+    var name = workspace ? String(workspace.name || "") : ""
+    if (name) counts[name] = (counts[name] || 0) + 1
+  }
+  var orphans = []
+  for (var i = 0; i < (baseline || []).length; i++) {
+    var old = baseline[i]
+    if (current.indexOf(old) !== -1) continue
+    if (counts[old]) orphans.push({ name: old, count: counts[old] })
+  }
+  return orphans
 }

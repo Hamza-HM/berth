@@ -41,6 +41,10 @@ Then add `{ "id": "hamza.berth.setup" }` where you want it in `~/.config/omarchy
 { "id": "hamza.berth", "showSetupButton": false }
 ```
 
+Each keyed workspace gets three shortcuts: `Super + key` goes there, `Super + Shift + key` moves the active window there and follows it, and `Super + Shift + Alt + key` moves it and stays. Hover a key chip to see them.
+
+When you assign a key the panel reads the live binds (`hyprctl -j binds`). A key that another bind already uses is refused and the bind is named. A top-row key (`1`-`0`) that Omarchy uses for its own workspaces is allowed with a notice, because Berth replaces those three binds. A key held by a screen that is unplugged is refused too. After Save and reload, the panel reads the binds back and reports any workspace whose shortcuts are not active. Renaming or removing a workspace that still has windows asks for a second Save first.
+
 If the keybindings are not installed yet, the panel can append a guarded loader to `~/.config/hypr/bindings.lua` that loads `hyprland.lua` only when Berth is installed. Your other bindings stay untouched.
 
 ## Layout
