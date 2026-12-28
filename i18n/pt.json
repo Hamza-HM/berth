@@ -19,7 +19,7 @@
   "setup.saved": "Salvo",
   "setup.bindingsReady": "Os atalhos estão configurados.",
   "setup.addBindings": "Adicionar atalhos",
-  "setup.bindingsConfirm": "Isso adiciona um carregador protegido do Berth em bindings.lua. Seus outros atalhos não mudam.",
+  "setup.bindingsConfirm": "Isto adiciona um carregador protegido do Berth ao fim de bindings.lua e não altera as outras linhas. Se um espaço de trabalho usar uma tecla da fila superior (1 a 0), o Berth substitui os atalhos dessa tecla.",
   "setup.confirmAdd": "Adicionar",
   "setup.cancel": "Cancelar",
   "setup.anotherWorkspace": "outra área de trabalho",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Guardado. Todas as teclas estão ativas.",
   "error.keysMissing": "Guardado, mas estas teclas ainda não estão ativas: %1.",
   "notice.orphans": "Ainda há janelas abertas em: %1. Vão ficar numa área de trabalho que o Berth já não gere. Guarde novamente para continuar.",
-  "setup.shortcutsTooltip": "Ir para lá: Super + %1\nMover uma janela: Super + Shift + %1\nMovê-la e ficar aqui: Super + Shift + Alt + %1",
-  "setup.noShortcut": "Só com clique. Sem atalho."
+  "setup.shortcutsTooltip": "Ir para lá: Super + %1\nMover uma janela: Super + Shift + %1\nMovê-la e ficar aqui: Super + Shift + Alt esquerdo + %1",
+  "setup.noShortcut": "Só com clique. Sem atalho.",
+  "notice.windowsUnchecked": "Não foi possível verificar as janelas abertas. Guarde novamente para continuar sem a verificação.",
+  "error.fileUnreadable": "Não foi possível ler %1, por isso nada foi escrito.",
+  "error.fileBroken": "%1 não é uma disposição válida, por isso nada foi escrito. Corrija ou remova o ficheiro e volte a abrir este painel.",
+  "error.fileChanged": "%1 foi alterado desde que foi lido, por isso nada foi escrito. Volte a abrir este painel para o carregar; as alterações não guardadas aqui perdem-se.",
+  "error.bindsUnreadable": "Não foi possível ler os atalhos ativos, por isso nenhuma tecla foi atribuída. Tente novamente.",
+  "error.savedUnchecked": "Guardado, mas não foi possível ler os atalhos ativos, por isso as suas teclas não foram verificadas.",
+  "error.screensChanged": "Os ecrãs ligados mudaram, por isso nada foi escrito. Volte a abrir este painel para os carregar; as alterações não guardadas aqui perdem-se."
 }

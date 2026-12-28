@@ -127,6 +127,12 @@ const example = JSON.parse(fs.readFileSync(path.join(root, "layout.example.json"
 const examplePlan = api.assign(example, [{ name: "DP-1", description: "Example Maker Panel SERIAL", serial: "SERIAL" }])
 check(examplePlan.owner.main === "DP-1" && examplePlan.home["DP-1"] === "main", "the example layout binds its home workspace")
 
+// Same rules as layout.lua (see test/layout_test.lua).
+const parity = api.assign({ screens: [{ model: "Panel", serial: "SERIAL", workspaces: ["constructor", "__proto__", "\u754c".repeat(40), "\u754c".repeat(41), "\u{1F680}".repeat(20), "\u{1F680}".repeat(21), "\u3000wide\u00a0"] }] },
+  [{ name: "DP-1", description: "Example Maker Panel SERIAL", serial: "SERIAL" }])
+check(parity.rows.map((row) => row.name).join() === ["constructor", "__proto__", "\u754c".repeat(40), "\u{1F680}".repeat(20), "wide"].join(), "names follow the same limit as Lua, and constructor is a name")
+check(parity.owner["constructor"] === "DP-1" && parity.owner["__proto__"] === "DP-1" && !parity.owner["toString"], "owners are looked up by name only")
+
 if (failed) {
   console.error(failed + " failed")
   process.exit(1)

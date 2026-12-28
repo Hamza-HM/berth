@@ -46,7 +46,8 @@ function capString(raw, limit) {
 function normalize(raw) {
   var screens = raw && raw.screens
   if (!Array.isArray(screens)) return []
-  var taken = {}
+  // Bare objects: a workspace may be called "constructor".
+  var taken = Object.create(null)
   var out = []
   var screenLimit = Math.min(screens.length, MAX_SCREENS)
   for (var i = 0; i < screenLimit; i++) {
@@ -137,10 +138,10 @@ function assign(raw, monitors) {
   var entries = normalize(raw)
   var live = monitors || []
   var result = {
-    byConnector: {},
-    owner: {},
-    reserved: {},
-    home: {},
+    byConnector: Object.create(null),
+    owner: Object.create(null),
+    reserved: Object.create(null),
+    home: Object.create(null),
     rows: []
   }
   var groups = []

@@ -12,8 +12,32 @@ local MAX_SERIAL_LENGTH = 128
 local MAX_FILE_BYTES = 262144
 local MAX_DEPTH = 32
 
+-- The same white space as JavaScript's trim(): %s and these Unicode spaces.
+local SPACES = {
+  "\u{A0}", "\u{1680}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}", "\u{3000}", "\u{FEFF}",
+}
+for code = 0x2000, 0x200A do table.insert(SPACES, utf8.char(code)) end
+
 local function trim(value)
-  return tostring(value or ""):match("^%s*(.-)%s*$") or ""
+  local text = tostring(value or "")
+  local before
+  repeat
+    before = text
+    text = text:match("^%s*(.-)%s*$") or ""
+    for _, space in ipairs(SPACES) do
+      if text:sub(1, #space) == space then text = text:sub(#space + 1) end
+      if text:sub(-#space) == space then text = text:sub(1, -#space - 1) end
+    end
+  until text == before
+  return text
+end
+
+-- JavaScript counts a character outside the basic plane (an emoji) as two.
+local function js_length(text)
+  local length = utf8.len(text)
+  if not length then return math.huge end
+  local _, wide = text:gsub("[\xF0-\xF4]", "")
+  return length + wide
 end
 
 local function cap_string(value, limit)
@@ -30,7 +54,7 @@ end
 
 local function valid_workspace_name(raw)
   local name = trim(raw)
-  if name == "" or #name > MAX_NAME_LENGTH then return false end
+  if name == "" or js_length(name) > MAX_NAME_LENGTH then return false end
   if name:find("[%z\1-\31\127,]") then return false end
   if name:lower():sub(1, 8) == "special:" then return false end
   return true

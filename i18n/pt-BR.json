@@ -19,7 +19,7 @@
   "setup.saved": "Salvo",
   "setup.bindingsReady": "Os atalhos estão configurados.",
   "setup.addBindings": "Adicionar atalhos",
-  "setup.bindingsConfirm": "Isso adiciona um carregador protegido do Berth em bindings.lua. Seus outros atalhos não mudam.",
+  "setup.bindingsConfirm": "Isso adiciona um carregador protegido do Berth ao fim de bindings.lua e não altera as outras linhas. Se um espaço de trabalho usar uma tecla da fileira superior (1 a 0), o Berth substitui os atalhos dessa tecla.",
   "setup.confirmAdd": "Adicionar",
   "setup.cancel": "Cancelar",
   "setup.anotherWorkspace": "outra área de trabalho",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Salvo. Todas as teclas estão ativas.",
   "error.keysMissing": "Salvo, mas estas teclas ainda não estão ativas: %1.",
   "notice.orphans": "Ainda há janelas abertas em: %1. Elas vão ficar em um espaço de trabalho que o Berth não gerencia mais. Salve novamente para continuar.",
-  "setup.shortcutsTooltip": "Ir para lá: Super + %1\nMover uma janela: Super + Shift + %1\nMovê-la e ficar aqui: Super + Shift + Alt + %1",
-  "setup.noShortcut": "Só com clique. Sem atalho."
+  "setup.shortcutsTooltip": "Ir para lá: Super + %1\nMover uma janela: Super + Shift + %1\nMovê-la e ficar aqui: Super + Shift + Alt esquerdo + %1",
+  "setup.noShortcut": "Só com clique. Sem atalho.",
+  "notice.windowsUnchecked": "Não foi possível verificar as janelas abertas. Salve novamente para continuar sem a verificação.",
+  "error.fileUnreadable": "Não foi possível ler %1, então nada foi gravado.",
+  "error.fileBroken": "%1 não é um layout válido, então nada foi gravado. Corrija ou remova o arquivo e reabra este painel.",
+  "error.fileChanged": "%1 mudou desde que foi lido, então nada foi gravado. Reabra este painel para carregá-lo; as edições não salvas aqui serão perdidas.",
+  "error.bindsUnreadable": "Não foi possível ler os atalhos ativos, então nenhuma tecla foi atribuída. Tente novamente.",
+  "error.savedUnchecked": "Salvo, mas não foi possível ler os atalhos ativos, então suas teclas não foram verificadas.",
+  "error.screensChanged": "As telas conectadas mudaram, então nada foi gravado. Reabra este painel para carregá-las; as edições não salvas aqui serão perdidas."
 }

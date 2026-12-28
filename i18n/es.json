@@ -19,7 +19,7 @@
   "setup.saved": "Guardado",
   "setup.bindingsReady": "Los atajos están configurados.",
   "setup.addBindings": "Añadir atajos",
-  "setup.bindingsConfirm": "Esto añade un cargador seguro de Berth a bindings.lua. Tus demás atajos no cambian.",
+  "setup.bindingsConfirm": "Esto añade un cargador seguro de Berth al final de bindings.lua y no toca las demás líneas. Si un espacio de trabajo usa una tecla de la fila superior (1 a 0), Berth reemplaza los atajos de esa tecla.",
   "setup.confirmAdd": "Añadir",
   "setup.cancel": "Cancelar",
   "setup.anotherWorkspace": "otro espacio de trabajo",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Guardado. Todas las teclas están activas.",
   "error.keysMissing": "Guardado, pero estas teclas aún no están activas: %1.",
   "notice.orphans": "Aún hay ventanas abiertas en: %1. Se quedarán en un espacio de trabajo que Berth ya no gestiona. Guarda de nuevo para continuar.",
-  "setup.shortcutsTooltip": "Ir allí: Super + %1\nMover una ventana: Super + Shift + %1\nMoverla y quedarte aquí: Super + Shift + Alt + %1",
-  "setup.noShortcut": "Solo con clic. Sin atajo."
+  "setup.shortcutsTooltip": "Ir allí: Super + %1\nMover una ventana: Super + Shift + %1\nMoverla y quedarte aquí: Super + Shift + Alt izquierda + %1",
+  "setup.noShortcut": "Solo con clic. Sin atajo.",
+  "notice.windowsUnchecked": "No se pudieron comprobar las ventanas abiertas. Guarda de nuevo para continuar sin la comprobación.",
+  "error.fileUnreadable": "No se pudo leer %1, así que no se escribió nada.",
+  "error.fileBroken": "%1 no es una disposición válida, así que no se escribió nada. Corrígelo o elimínalo y vuelve a abrir este panel.",
+  "error.fileChanged": "%1 cambió desde que se leyó, así que no se escribió nada. Vuelve a abrir este panel para cargarlo; los cambios sin guardar se perderán.",
+  "error.bindsUnreadable": "No se pudieron leer los atajos activos, así que no se asignó ninguna tecla. Inténtalo de nuevo.",
+  "error.savedUnchecked": "Guardado, pero no se pudieron leer los atajos activos, así que tus teclas no se comprobaron.",
+  "error.screensChanged": "Las pantallas conectadas cambiaron, así que no se escribió nada. Vuelve a abrir este panel para cargarlas; los cambios sin guardar se perderán."
 }

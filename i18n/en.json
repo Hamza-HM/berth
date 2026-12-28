@@ -19,7 +19,7 @@
   "setup.saved": "Saved",
   "setup.bindingsReady": "Keybindings are in place.",
   "setup.addBindings": "Add keybindings",
-  "setup.bindingsConfirm": "This adds a guarded Berth loader to bindings.lua. Your other keys stay as they are.",
+  "setup.bindingsConfirm": "This adds a guarded Berth loader to the end of bindings.lua and leaves its other lines as they are. If a workspace uses a top-row key (1 to 0), Berth replaces the shortcuts on that key.",
   "setup.confirmAdd": "Add",
   "setup.cancel": "Cancel",
   "setup.anotherWorkspace": "another workspace",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Saved. All keys are active.",
   "error.keysMissing": "Saved, but these keys are not active yet: %1.",
   "notice.orphans": "Windows are still open on: %1. They will stay on a workspace Berth no longer manages. Save again to continue.",
-  "setup.shortcutsTooltip": "Go there: Super + %1\nMove a window: Super + Shift + %1\nMove it, stay here: Super + Shift + Alt + %1",
-  "setup.noShortcut": "Click only. No shortcut."
+  "setup.shortcutsTooltip": "Go there: Super + %1\nMove a window: Super + Shift + %1\nMove it, stay here: Super + Shift + Left Alt + %1",
+  "setup.noShortcut": "Click only. No shortcut.",
+  "notice.windowsUnchecked": "Could not check for open windows. Save again to continue without the check.",
+  "error.fileUnreadable": "%1 could not be read, so nothing was written.",
+  "error.fileBroken": "%1 is not a valid layout, so nothing was written. Fix or remove it, then reopen this panel.",
+  "error.fileChanged": "%1 changed since it was read, so nothing was written. Reopen this panel to load it; unsaved edits here are lost.",
+  "error.bindsUnreadable": "The active shortcuts could not be read, so no key was assigned. Try again.",
+  "error.savedUnchecked": "Saved, but the active shortcuts could not be read, so your keys were not checked.",
+  "error.screensChanged": "The connected screens changed, so nothing was written. Reopen this panel to load them; unsaved edits here are lost."
 }

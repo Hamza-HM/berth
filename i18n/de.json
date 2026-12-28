@@ -19,7 +19,7 @@
   "setup.saved": "Gespeichert",
   "setup.bindingsReady": "Tastenkürzel sind eingerichtet.",
   "setup.addBindings": "Tastenkürzel hinzufügen",
-  "setup.bindingsConfirm": "Fügt einen abgesicherten Berth-Eintrag zu bindings.lua hinzu. Deine anderen Kürzel bleiben unverändert.",
+  "setup.bindingsConfirm": "Fügt am Ende von bindings.lua einen abgesicherten Berth-Eintrag hinzu und lässt die übrigen Zeilen unverändert. Nutzt ein Arbeitsbereich eine Zifferntaste der oberen Reihe (1 bis 0), ersetzt Berth die Kürzel auf dieser Taste.",
   "setup.confirmAdd": "Hinzufügen",
   "setup.cancel": "Abbrechen",
   "setup.anotherWorkspace": "eine andere Arbeitsfläche",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Gespeichert. Alle Tasten sind aktiv.",
   "error.keysMissing": "Gespeichert, aber diese Tasten sind noch nicht aktiv: %1.",
   "notice.orphans": "Auf diesen Arbeitsbereichen sind noch Fenster offen: %1. Sie bleiben auf einem Arbeitsbereich, den Berth nicht mehr verwaltet. Zum Fortfahren erneut speichern.",
-  "setup.shortcutsTooltip": "Hinwechseln: Super + %1\nFenster verschieben: Super + Shift + %1\nVerschieben, hier bleiben: Super + Shift + Alt + %1",
-  "setup.noShortcut": "Nur per Klick. Kein Kurzbefehl."
+  "setup.shortcutsTooltip": "Hinwechseln: Super + %1\nFenster verschieben: Super + Shift + %1\nVerschieben, hier bleiben: Super + Shift + Alt links + %1",
+  "setup.noShortcut": "Nur per Klick. Kein Kurzbefehl.",
+  "notice.windowsUnchecked": "Offene Fenster konnten nicht geprüft werden. Speichere erneut, um ohne die Prüfung fortzufahren.",
+  "error.fileUnreadable": "%1 konnte nicht gelesen werden, daher wurde nichts geschrieben.",
+  "error.fileBroken": "%1 ist kein gültiges Layout, daher wurde nichts geschrieben. Korrigiere oder entferne die Datei und öffne dieses Panel erneut.",
+  "error.fileChanged": "%1 wurde seit dem Lesen geändert, daher wurde nichts geschrieben. Öffne dieses Panel erneut, um die Datei zu laden; nicht gespeicherte Änderungen hier gehen verloren.",
+  "error.bindsUnreadable": "Die aktiven Tastenkürzel konnten nicht gelesen werden, daher wurde keine Taste zugewiesen. Versuche es erneut.",
+  "error.savedUnchecked": "Gespeichert, aber die aktiven Tastenkürzel konnten nicht gelesen werden. Deine Tasten wurden daher nicht geprüft.",
+  "error.screensChanged": "Die angeschlossenen Bildschirme haben sich geändert, daher wurde nichts geschrieben. Öffne dieses Panel erneut, um sie zu laden; nicht gespeicherte Änderungen hier gehen verloren."
 }

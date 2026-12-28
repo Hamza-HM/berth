@@ -19,7 +19,7 @@
   "setup.saved": "已保存",
   "setup.bindingsReady": "快捷键已配置。",
   "setup.addBindings": "添加快捷键",
-  "setup.bindingsConfirm": "这会在 bindings.lua 中添加带检查的 Berth 加载项，其余快捷键保持不变。",
+  "setup.bindingsConfirm": "这会在 bindings.lua 末尾添加带检查的 Berth 加载项，其他行保持不变。如果工作区使用顶排数字键（1 到 0），Berth 会替换该键上的快捷键。",
   "setup.confirmAdd": "添加",
   "setup.cancel": "取消",
   "setup.anotherWorkspace": "另一个工作区",
@@ -44,6 +44,13 @@
   "notice.keysActive": "已保存。所有按键均已生效。",
   "error.keysMissing": "已保存，但这些按键尚未生效：%1。",
   "notice.orphans": "以下工作区仍有打开的窗口：%1。它们将留在 Berth 不再管理的工作区。再次保存以继续。",
-  "setup.shortcutsTooltip": "切换过去：Super + %1\n移动窗口：Super + Shift + %1\n移动但留在此处：Super + Shift + Alt + %1",
-  "setup.noShortcut": "仅可点击，没有快捷键。"
+  "setup.shortcutsTooltip": "切换过去：Super + %1\n移动窗口：Super + Shift + %1\n移动但留在此处：Super + Shift + 左 Alt + %1",
+  "setup.noShortcut": "仅可点击，没有快捷键。",
+  "notice.windowsUnchecked": "无法检查打开的窗口。再次保存即可跳过检查并继续。",
+  "error.fileUnreadable": "无法读取 %1，因此未写入任何内容。",
+  "error.fileBroken": "%1 不是有效的布局，因此未写入任何内容。请修复或删除该文件，然后重新打开此面板。",
+  "error.fileChanged": "%1 在读取后已更改，因此未写入任何内容。重新打开此面板即可加载；此处未保存的编辑将丢失。",
+  "error.bindsUnreadable": "无法读取当前生效的快捷键，因此未分配按键。请重试。",
+  "error.savedUnchecked": "已保存，但无法读取当前生效的快捷键，因此未检查您的按键。",
+  "error.screensChanged": "已连接的屏幕发生变化，因此未写入任何内容。重新打开此面板即可加载；此处未保存的编辑将丢失。"
 }
