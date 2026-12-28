@@ -24,6 +24,8 @@ function usableWorkspace(name) {
 }
 
 function note(clients, address, workspace) {
+  // A window moved into a special workspace has left the one it was on.
+  if (String(workspace || "").indexOf("special:") === 0) return drop(clients, address)
   var id = normalizeAddress(address)
   var name = usableWorkspace(workspace)
   if (!id || !name) return clients

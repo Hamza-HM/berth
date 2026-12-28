@@ -19,7 +19,7 @@
   "setup.saved": "保存済み",
   "setup.bindingsReady": "キーバインドが設定されています。",
   "setup.addBindings": "キーバインドを追加",
-  "setup.bindingsConfirm": "bindings.lua に安全な Berth ローダーを追加します。他のキー設定はそのまま残ります。",
+  "setup.bindingsConfirm": "bindings.lua の末尾に安全な Berth ローダーを追加します。他の行は変更しません。ワークスペースで最上段の数字キー(1~0)を使うと、そのキーのショートカットは Berth のものに置き換わります。",
   "setup.confirmAdd": "追加",
   "setup.cancel": "キャンセル",
   "setup.anotherWorkspace": "別のワークスペース",
@@ -44,6 +44,13 @@
   "notice.keysActive": "保存しました。すべてのキーが有効です。",
   "error.keysMissing": "保存しましたが、次のキーはまだ有効ではありません: %1。",
   "notice.orphans": "次のワークスペースにまだウィンドウがあります: %1。Berth が管理しないワークスペースに残ります。続けるには、もう一度保存してください。",
-  "setup.shortcutsTooltip": "移動: Super + %1\nウィンドウを移動: Super + Shift + %1\n移動して今の場所に留まる: Super + Shift + Alt + %1",
-  "setup.noShortcut": "クリックのみ。ショートカットなし。"
+  "setup.shortcutsTooltip": "移動: Super + %1\nウィンドウを移動: Super + Shift + %1\n移動して今の場所に留まる: Super + Shift + 左 Alt + %1",
+  "setup.noShortcut": "クリックのみ。ショートカットなし。",
+  "notice.windowsUnchecked": "開いているウィンドウを確認できませんでした。確認せずに続けるには、もう一度保存してください。",
+  "error.fileUnreadable": "%1 を読み込めなかったため、何も書き込みませんでした。",
+  "error.fileBroken": "%1 は有効なレイアウトではないため、何も書き込みませんでした。修正または削除してから、このパネルを開き直してください。",
+  "error.fileChanged": "%1 は読み込み後に変更されたため、何も書き込みませんでした。このパネルを開き直すと読み込まれます。ここでの未保存の編集は失われます。",
+  "error.bindsUnreadable": "有効なショートカットを読み込めなかったため、キーを割り当てませんでした。もう一度お試しください。",
+  "error.savedUnchecked": "保存しましたが、有効なショートカットを読み込めなかったため、キーを確認できませんでした。",
+  "error.screensChanged": "接続中の画面が変わったため、何も書き込みませんでした。このパネルを開き直すと読み込まれます。ここでの未保存の編集は失われます。"
 }

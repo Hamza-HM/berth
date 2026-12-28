@@ -33,6 +33,9 @@ check(api.count(seeded, "chat") === 1, "the startup snapshot skips unmapped and 
 const merged = api.mergeSeed({ aa: "dev" }, { aa: "chat", bb: "web" }, { bb: true })
 check(merged.aa === "dev" && merged.bb === undefined, "events during the snapshot win, and a close is not restored")
 
+const hidden = api.applyEvent({ a: "dev", b: "dev" }, "movewindowv2", ["a", "-99", "special:test"])
+check(api.count(hidden, "dev") === 1 && hidden.a === undefined, "a move into a special workspace leaves the old one")
+
 if (failed) {
   console.error(failed + " failed")
   process.exit(1)

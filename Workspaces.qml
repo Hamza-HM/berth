@@ -172,8 +172,10 @@ BarWidget {
   }
 
   function handleWindowEvent(name, parts) {
-    if (seeding && name === "closewindow") rememberDrop(parts.length ? parts[0] : "")
-    commitClients(Clients.applyEvent(clients, name, parts))
+    var next = Clients.applyEvent(clients, name, parts)
+    // Closed, or moved to a special workspace: the snapshot must not restore it.
+    if (seeding && next[Clients.normalizeAddress(parts[0])] === undefined) rememberDrop(parts[0])
+    commitClients(next)
   }
 
   function takeSeed(text) {

@@ -59,13 +59,22 @@ for (const file of qmlFiles) {
   check(!hasRawText, file + " uses PlainText instead of raw Text (no AutoText sink)")
 }
 
+const panel = fs.readFileSync(path.join(root, "SetupPanel.qml"), "utf8")
+check(/id: editor\s[^{]*enabled: !root\.saving && !root\.savedLayout\.error/.test(panel), "the editor is locked while a save runs and until the layout could be read")
+const shown = (panel.match(/"(setup|notice|error|widget)\.[A-Za-z]+"/g) || []).map((key) => key.slice(1, -1))
+check(shown.every((key) => en[key]), "every text the panel shows exists in en.json")
+
+const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
+check(readme.indexOf("cp ~/.config/omarchy/plugins/hamza.berth/layout.json") < readme.indexOf("omarchy plugin remove hamza.berth\n"), "README backs up the legacy layout before the command that deletes it")
+
 // 4. Layout example parses cleanly.
 const example = JSON.parse(fs.readFileSync(path.join(root, "layout.example.json"), "utf8"))
 check(Array.isArray(example.screens) && example.screens.length > 0, "layout.example.json is valid JSON")
 
-// Companion setup button plugin.
-const companion = JSON.parse(fs.readFileSync(path.join(root, "setup", "manifest.json"), "utf8"))
-check(companion.id === "hamza.berth.setup" && companion.entryPoints.barWidget === "SetupButton.qml" && fs.existsSync(path.join(root, "setup", companion.entryPoints.barWidget)), "companion manifest points at an existing SetupButton.qml")
+// 5. The marketplace accepts one plugin per repository, with a root preview image.
+const nested = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(root, e.name, "manifest.json")))
+check(nested.length === 0, "the root manifest is the only plugin manifest")
+check(["png", "webp", "jpg", "gif"].some((ext) => fs.existsSync(path.join(root, "preview." + ext))), "a root preview image exists")
 
 if (failed) {
   console.error(failed + " failed")

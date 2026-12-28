@@ -19,7 +19,7 @@
   "setup.saved": "Enregistré",
   "setup.bindingsReady": "Les raccourcis sont configurés.",
   "setup.addBindings": "Ajouter les raccourcis",
-  "setup.bindingsConfirm": "Cela ajoute un chargeur Berth sécurisé dans bindings.lua. Vos autres touches restent intactes.",
+  "setup.bindingsConfirm": "Cela ajoute un chargeur Berth sécurisé à la fin de bindings.lua, sans modifier les autres lignes. Si un espace de travail utilise une touche de la rangée du haut (1 à 0), Berth remplace les raccourcis de cette touche.",
   "setup.confirmAdd": "Ajouter",
   "setup.cancel": "Annuler",
   "setup.anotherWorkspace": "un autre espace",
@@ -44,6 +44,13 @@
   "notice.keysActive": "Enregistré. Toutes les touches sont actives.",
   "error.keysMissing": "Enregistré, mais ces touches ne sont pas encore actives : %1.",
   "notice.orphans": "Des fenêtres sont encore ouvertes sur : %1. Elles resteront sur un espace de travail que Berth ne gère plus. Enregistrez à nouveau pour continuer.",
-  "setup.shortcutsTooltip": "Y aller : Super + %1\nDéplacer une fenêtre : Super + Shift + %1\nLa déplacer et rester ici : Super + Shift + Alt + %1",
-  "setup.noShortcut": "Au clic seulement. Pas de raccourci."
+  "setup.shortcutsTooltip": "Y aller : Super + %1\nDéplacer une fenêtre : Super + Shift + %1\nLa déplacer et rester ici : Super + Shift + Alt gauche + %1",
+  "setup.noShortcut": "Au clic seulement. Pas de raccourci.",
+  "notice.windowsUnchecked": "Impossible de vérifier les fenêtres ouvertes. Enregistrez à nouveau pour continuer sans cette vérification.",
+  "error.fileUnreadable": "Impossible de lire %1 : rien n'a été écrit.",
+  "error.fileBroken": "%1 n'est pas une disposition valide : rien n'a été écrit. Corrigez ou supprimez ce fichier, puis rouvrez ce panneau.",
+  "error.fileChanged": "%1 a changé depuis sa lecture : rien n'a été écrit. Rouvrez ce panneau pour le charger ; les modifications non enregistrées ici seront perdues.",
+  "error.bindsUnreadable": "Impossible de lire les raccourcis actifs : aucune touche n'a été attribuée. Réessayez.",
+  "error.savedUnchecked": "Enregistré, mais les raccourcis actifs n'ont pas pu être lus : vos touches n'ont pas été vérifiées.",
+  "error.screensChanged": "Les écrans connectés ont changé : rien n'a été écrit. Rouvrez ce panneau pour les charger ; les modifications non enregistrées ici seront perdues."
 }

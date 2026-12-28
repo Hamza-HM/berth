@@ -19,7 +19,7 @@
   "setup.saved": "저장됨",
   "setup.bindingsReady": "단축키가 설정되어 있습니다.",
   "setup.addBindings": "단축키 추가",
-  "setup.bindingsConfirm": "bindings.lua에 안전한 Berth 로더를 추가합니다. 기존 단축키는 그대로 유지됩니다.",
+  "setup.bindingsConfirm": "bindings.lua 끝에 안전한 Berth 로더를 추가하며 다른 줄은 그대로 둡니다. 워크스페이스가 맨 윗줄 숫자 키(1~0)를 사용하면 Berth가 그 키의 단축키를 대체합니다.",
   "setup.confirmAdd": "추가",
   "setup.cancel": "취소",
   "setup.anotherWorkspace": "다른 작업 공간",
@@ -44,6 +44,13 @@
   "notice.keysActive": "저장했습니다. 모든 키가 활성화되었습니다.",
   "error.keysMissing": "저장했지만 다음 키는 아직 활성화되지 않았습니다: %1.",
   "notice.orphans": "다음 워크스페이스에 아직 창이 열려 있습니다: %1. 창은 Berth가 더 이상 관리하지 않는 워크스페이스에 남습니다. 계속하려면 다시 저장하세요.",
-  "setup.shortcutsTooltip": "이동: Super + %1\n창 이동: Super + Shift + %1\n창만 보내고 여기 머물기: Super + Shift + Alt + %1",
-  "setup.noShortcut": "클릭 전용. 단축키 없음."
+  "setup.shortcutsTooltip": "이동: Super + %1\n창 이동: Super + Shift + %1\n창만 보내고 여기 머물기: Super + Shift + 왼쪽 Alt + %1",
+  "setup.noShortcut": "클릭 전용. 단축키 없음.",
+  "notice.windowsUnchecked": "열린 창을 확인할 수 없습니다. 확인 없이 계속하려면 다시 저장하세요.",
+  "error.fileUnreadable": "%1 파일을 읽을 수 없어 아무것도 기록하지 않았습니다.",
+  "error.fileBroken": "%1 파일이 올바른 레이아웃이 아니어서 아무것도 기록하지 않았습니다. 파일을 고치거나 삭제한 다음 이 패널을 다시 여세요.",
+  "error.fileChanged": "%1 파일이 읽은 뒤에 변경되어 아무것도 기록하지 않았습니다. 불러오려면 이 패널을 다시 여세요. 저장하지 않은 편집 내용은 사라집니다.",
+  "error.bindsUnreadable": "활성 단축키를 읽을 수 없어 키를 지정하지 않았습니다. 다시 시도하세요.",
+  "error.savedUnchecked": "저장했지만 활성 단축키를 읽을 수 없어 키를 확인하지 못했습니다.",
+  "error.screensChanged": "연결된 화면이 변경되어 아무것도 기록하지 않았습니다. 불러오려면 이 패널을 다시 여세요. 저장하지 않은 편집 내용은 사라집니다."
 }

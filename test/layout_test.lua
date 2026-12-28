@@ -110,6 +110,22 @@ check(example_plan.owner.main == "DP-1", "the example layout binds its home work
 
 check(berth.path():match("/omarchy/berth/layout%.json$") ~= nil, "config path lives outside the plugin folder")
 
+-- Same rules as Layout.js (see test/layout.test.js).
+local parity = berth.normalize({
+  screens = {
+    {
+      model = "Panel",
+      workspaces = {
+        "constructor", "__proto__", ("界"):rep(40), ("界"):rep(41), ("🚀"):rep(20), ("🚀"):rep(21), "\u{3000}wide\u{a0}",
+      },
+    },
+  },
+})
+check(
+  table.concat(parity[1].names, ",") == table.concat({ "constructor", "__proto__", ("界"):rep(40), ("🚀"):rep(20), "wide" }, ","),
+  "names follow the same limit as JavaScript"
+)
+
 if failed > 0 then
   os.exit(1)
 end

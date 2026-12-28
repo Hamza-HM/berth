@@ -18,11 +18,21 @@ Panel {
   property var anchorItem: null
   property var hostWidget: null
   property var sections: []
-  property var layoutScreens: []
-  property bool hasPrimaryLayout: false
-  property string primaryLayoutText: ""
-  property string legacyLayoutText: ""
+  // Each file as last read. Status: "unread", "ok", "missing" or "unreadable".
+  property string layoutStatus: "unread"
+  property string layoutText: ""
+  property string legacyStatus: "unread"
+  property string legacyText: ""
+  property string bindingsStatus: "unread"
   property string bindingsText: ""
+  readonly property var savedLayout: layoutStatus === "missing"
+    ? Setup.parseLayout(legacyStatus, legacyText, Layout.normalize)
+    : Setup.parseLayout(layoutStatus, layoutText, Layout.normalize)
+  // What the draft was made from. Save refuses when the file is no longer that.
+  property var draftEntries: []
+  property string draftToken: "unread"
+  property string draftScreens: ""
+  readonly property string connectedScreens: Setup.screensToken(liveMonitors())
   property string noticeKey: ""
   property var noticeArgs: []
   property bool noticeIsError: false
@@ -35,10 +45,9 @@ Panel {
   property string flashName: ""
   property int editRevision: 0
   property int activeInputCount: 0
-  // `hyprctl -j binds`, read when the panel opens and after a save.
-  property var liveBinds: []
-  // Workspace names when the draft was loaded, to spot a rename or removal.
-  property var baselineNames: []
+  // `hyprctl -j binds`, read when the panel opens and after a save. null when
+  // it could not be read: no key is assigned then.
+  property var liveBinds: null
   // The orphan warning the user has already seen, so a second Save goes through.
   property string confirmedOrphans: ""
   property int verifyAttempts: 0
@@ -46,7 +55,7 @@ Panel {
   // Keys held by screens that are not connected right now.
   readonly property var reservedKeyMap: {
     var bump = editRevision
-    var held = Setup.reservedKeys(Layout.normalize({ screens: layoutScreens }), sections, liveMonitors(), Layout.matches)
+    var held = Setup.reservedKeys(draftEntries, sections)
     // Keys the panel would fill in by itself must not land on another bind.
     var taken = Setup.blockedKeys(liveBinds, berthNames())
     for (var key in taken) if (!(key in held)) held[key] = taken[key]
@@ -61,7 +70,6 @@ Panel {
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
   readonly property string layoutPath: configHome + "/omarchy/berth/layout.json"
   readonly property string legacyLayoutPath: Quickshell.env("HOME") + "/.config/omarchy/plugins/hamza.berth/layout.json"
-  readonly property string fileWrite: "dir=${1%/*}; mkdir -p -- \"$dir\" || exit 1; tmp=$(mktemp \"${1}.tmp.XXXXXX\") || exit 1; if printf '%s' \"$2\" > \"$tmp\" && mv -- \"$tmp\" \"$1\"; then exit 0; else rm -f -- \"$tmp\"; exit 1; fi"
   readonly property string bindingsPath: Quickshell.env("HOME") + "/.config/hypr/bindings.lua"
   readonly property bool bindingsReady: Setup.bindingsInstalled(bindingsText)
   readonly property color ink: bar ? bar.foreground : Commons.Color.foreground
@@ -82,6 +90,9 @@ Panel {
     }
     return out
   }
+
+  // A draft with edits stays; Save will refuse it.
+  onConnectedScreensChanged: if (opened && !dirty) reloadDraft()
 
   onOpenedChanged: {
     if (opened) {
@@ -109,7 +120,7 @@ Panel {
   }
 
   function showSetupError(result) {
-    if (!result || result.ok) return
+    if (!result || !result.error) return
     var code = String(result.error || "")
     if (code === "pressKey") {
       setNotice("error.pressKey", [], true)
@@ -132,6 +143,8 @@ Panel {
       setNotice("error.tooManyWorkspaces", [{ kind: "number", value: result.max }], true)
     } else if (code === "tooManyScreens") {
       setNotice("error.tooManyScreens", [{ kind: "number", value: result.max }], true)
+    } else if (code === "fileUnreadable" || code === "fileBroken") {
+      setNotice("error." + code, ["layout.json"], true)
     } else {
       setNotice("error.saveFailed", [], true)
     }
@@ -140,8 +153,12 @@ Panel {
   function open() {
     dirty = false
     activeInputCount = 0
+    layoutFile.reload()
+    legacyLayoutFile.reload()
+    bindingsFile.reload()
     reloadDraft()
     clearNotice()
+    showSetupError(savedLayout)
     savedFlash = false
     confirming = false
     confirmedOrphans = ""
@@ -170,21 +187,44 @@ Panel {
   }
 
   function reloadDraft() {
-    sections = Setup.draft(Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches)
-    baselineNames = Setup.namesOf(sections)
+    draftEntries = savedLayout.entries
+    draftToken = token(layoutStatus, layoutText)
+    draftScreens = connectedScreens
+    sections = Setup.draft(draftEntries, liveMonitors(), Layout.matches)
     dirty = false
+  }
+
+  function token(status, text) {
+    return Setup.fileToken(status, text, function(value) { return Qt.md5(value) })
+  }
+
+  // A layout file was read. A draft with edits stays; Save will refuse it.
+  function layoutRead() {
+    if (!opened || dirty) return
+    reloadDraft()
+    if (savedLayout.error) showSetupError(savedLayout)
+    else if (noticeKey === "error.fileBroken" || noticeKey === "error.fileUnreadable") clearNotice()
+  }
+
+  function readFailure(error) {
+    return error === FileViewError.FileNotFound ? "missing" : "unreadable"
+  }
+
+  function savedRows() {
+    var rows = []
+    draftEntries.forEach(function(entry) {
+      entry.names.forEach(function(name, i) { rows.push({ name: name, key: entry.keys[i] }) })
+    })
+    return rows
+  }
+
+  function savedNames() {
+    return savedRows().map(function(row) { return row.name })
   }
 
   // Every workspace name Berth has bound or is about to bind.
   function berthNames() {
-    var names = Setup.namesOf(sections)
-    var screens = Layout.normalize({ screens: layoutScreens })
-    for (var i = 0; i < screens.length; i++) {
-      for (var n = 0; n < screens[i].names.length; n++) {
-        if (names.indexOf(screens[i].names[n]) === -1) names.push(screens[i].names[n])
-      }
-    }
-    return names
+    return Setup.namesOf(sections).concat(savedNames())
   }
 
   function refreshBinds(purpose) {
@@ -212,12 +252,21 @@ Panel {
 
   function commit() {
     if (saving || layoutWrite.running || clientsProc.running) return
-    var result = Setup.save(sections, Layout.normalize({ screens: layoutScreens }), liveMonitors(), Layout.matches, Setup.blockedKeys(liveBinds, berthNames()))
+    if (savedLayout.error) {
+      showSetupError(savedLayout)
+      return
+    }
+    if (draftScreens !== connectedScreens) {
+      setNotice("error.screensChanged", [], true)
+      return
+    }
+    var result = Setup.save(sections, draftEntries, Setup.blockedKeys(liveBinds, berthNames()))
     if (!result.ok) {
       showSetupError(result)
       return
     }
     pendingLayout = result.layout
+    layoutWrite.token = draftToken
     saving = true
     savedFlash = false
     clearNotice()
@@ -226,21 +275,17 @@ Panel {
   }
 
   function afterClients(text) {
-    var clients = []
-    try {
-      var parsed = JSON.parse(String(text || ""))
-      if (Array.isArray(parsed)) clients = parsed
-    } catch (e) {
-      clients = []
-    }
-    var orphans = Setup.orphanedWorkspaces(baselineNames, sections, clients)
-    var signature = orphans.map(function(o) { return o.name }).join("|")
-    if (orphans.length > 0 && signature !== confirmedOrphans) {
-      confirmedOrphans = signature
+    if (!pendingLayout) return
+    var found = Setup.windowCheck(savedNames(), pendingLayout.screens, text)
+    if (found.signature !== "" && found.signature !== confirmedOrphans) {
+      confirmedOrphans = found.signature
       saving = false
       pendingLayout = null
-      var parts = []
-      for (var i = 0; i < orphans.length; i++) parts.push(orphans[i].name + " (" + orphans[i].count + ")")
+      if (found.failed) {
+        setNotice("notice.windowsUnchecked", [], true)
+        return
+      }
+      var parts = found.orphans.map(function(o) { return o.name + " (" + o.count + ")" })
       setNotice("notice.orphans", [parts.join(", ")], true)
       return
     }
@@ -249,10 +294,6 @@ Panel {
   }
 
   function startWrite() {
-    if (!pendingLayout) {
-      saving = false
-      return
-    }
     layoutWrite.payload = JSON.stringify(pendingLayout, null, 2) + "\n"
     pendingLayout = null
     layoutWrite.running = true
@@ -261,12 +302,12 @@ Panel {
   function finishSave(code) {
     if (code !== 0) {
       saving = false
-      setNotice("error.saveFailed", [], true)
+      if (code === 3) setNotice("error.fileChanged", ["layout.json"], true)
+      else setNotice("error.saveFailed", [], true)
       return
     }
-    hasPrimaryLayout = true
-    primaryLayoutText = layoutWrite.payload
-    applyEffectiveLayout()
+    layoutStatus = "ok"
+    layoutText = layoutWrite.payload
     reloadDraft()
     if (bindingsReady) {
       reloadReason = "save"
@@ -281,48 +322,44 @@ Panel {
     clearNotice()
     savedFlash = true
     savedTimer.restart()
+    if (!liveBinds) {
+      setNotice("error.savedUnchecked", [], true)
+      return
+    }
+    // A key saved earlier is kept even if another bind has taken it since.
+    var taken = Setup.takenKey(liveBinds, savedRows(), berthNames())
+    if (taken) setNotice("error.keyTaken", [{ kind: "key", value: taken.key }, taken.description], true)
   }
 
   // After the reload, read the live binds back and make sure each keyed
   // workspace really has its three. A short retry covers a slow reload.
   function checkKeys() {
-    var rows = []
-    for (var s = 0; s < sections.length; s++) {
-      var list = sections[s].workspaces || []
-      for (var r = 0; r < list.length; r++) rows.push({ name: list[r].name, key: list[r].key })
-    }
-    var missing = Setup.missingBinds(liveBinds, rows)
-    if (missing.length === 0) {
-      markSaved()
-      setNotice("notice.keysActive", [], false)
-      return
-    }
-    if (verifyAttempts < 2) {
+    var missing = Setup.missingBinds(liveBinds, savedRows())
+    if ((!liveBinds || missing.length > 0) && verifyAttempts < 2) {
       verifyAttempts += 1
       verifyTimer.restart()
       return
     }
-    saving = false
-    var names = []
-    for (var m = 0; m < missing.length; m++) names.push(missing[m].name)
-    setNotice("error.keysMissing", [names.join(", ")], true)
+    markSaved()
+    // Unread binds or a taken key come first: they explain a missing shortcut.
+    if (noticeKey !== "") return
+    if (missing.length === 0) {
+      setNotice("notice.keysActive", [], false)
+      return
+    }
+    setNotice("error.keysMissing", [missing.map(function(row) { return row.name }).join(", ")], true)
   }
 
   function installBindings() {
     if (bindingsWrite.running) return
+    if (bindingsStatus !== "ok" && bindingsStatus !== "missing") {
+      confirming = false
+      setNotice("error.fileUnreadable", ["bindings.lua"], true)
+      return
+    }
+    bindingsWrite.token = token(bindingsStatus, bindingsText)
     bindingsWrite.payload = Setup.withBindings(bindingsText)
     bindingsWrite.running = true
-  }
-
-  function applyEffectiveLayout() {
-    var raw = hasPrimaryLayout ? primaryLayoutText : legacyLayoutText
-    var parsed
-    try {
-      parsed = JSON.parse(String(raw || ""))
-    } catch (e) {
-      parsed = null
-    }
-    layoutScreens = parsed && Array.isArray(parsed.screens) ? parsed.screens : []
   }
 
   FileView {
@@ -332,16 +369,14 @@ Panel {
     printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      root.hasPrimaryLayout = true
-      root.primaryLayoutText = String(text() || "")
-      root.applyEffectiveLayout()
-      if (root.opened && !root.dirty) root.reloadDraft()
+      root.layoutStatus = "ok"
+      root.layoutText = String(text() || "")
+      root.layoutRead()
     }
-    onLoadFailed: {
-      root.hasPrimaryLayout = false
-      root.primaryLayoutText = ""
-      root.applyEffectiveLayout()
-      if (root.opened && !root.dirty) root.reloadDraft()
+    onLoadFailed: function(error) {
+      root.layoutStatus = root.readFailure(error)
+      root.layoutText = ""
+      root.layoutRead()
     }
   }
 
@@ -351,13 +386,15 @@ Panel {
     watchChanges: false
     printErrors: false
     onLoaded: {
-      root.legacyLayoutText = String(text() || "")
-      if (!root.hasPrimaryLayout) {
-        root.applyEffectiveLayout()
-        if (root.opened && !root.dirty) root.reloadDraft()
-      }
+      root.legacyStatus = "ok"
+      root.legacyText = String(text() || "")
+      if (root.layoutStatus === "missing") root.layoutRead()
     }
-    onLoadFailed: root.legacyLayoutText = ""
+    onLoadFailed: function(error) {
+      root.legacyStatus = root.readFailure(error)
+      root.legacyText = ""
+      if (root.layoutStatus === "missing") root.layoutRead()
+    }
   }
 
   FileView {
@@ -366,27 +403,37 @@ Panel {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.bindingsText = String(text() || "")
-    onLoadFailed: root.bindingsText = ""
+    onLoaded: {
+      root.bindingsStatus = "ok"
+      root.bindingsText = String(text() || "")
+    }
+    onLoadFailed: function(error) {
+      root.bindingsStatus = root.readFailure(error)
+      root.bindingsText = ""
+    }
   }
 
   Process {
     id: layoutWrite
+    property string token: ""
     property string payload: ""
-    command: ["bash", "-c", root.fileWrite, "berth-write", root.layoutPath, payload]
+    command: ["bash", "-c", Setup.fileWrite, "berth-write", root.layoutPath, token, payload]
     onExited: function(code) { root.finishSave(code) }
   }
 
   Process {
     id: bindingsWrite
+    property string token: ""
     property string payload: ""
-    command: ["bash", "-c", root.fileWrite, "berth-write", root.bindingsPath, payload]
+    command: ["bash", "-c", Setup.fileWrite, "berth-write", root.bindingsPath, token, payload]
     onExited: function(code) {
       root.confirming = false
       if (code !== 0) {
-        root.setNotice("error.bindingsFailed", [], true)
+        if (code === 3) root.setNotice("error.fileChanged", ["bindings.lua"], true)
+        else root.setNotice("error.bindingsFailed", [], true)
         return
       }
+      root.bindingsStatus = "ok"
       root.bindingsText = bindingsWrite.payload
       root.setNotice("notice.bindingsAdded", [], false)
       root.reloadReason = "bindings"
@@ -422,6 +469,7 @@ Panel {
       onStreamFinished: {
         root.liveBinds = Setup.parseBinds(text)
         if (bindsProc.purpose === "verify") root.checkKeys()
+        else if (!root.liveBinds) root.setNotice("error.bindsUnreadable", [], true)
       }
     }
   }
@@ -433,7 +481,7 @@ Panel {
       onStreamFinished: root.afterClients(text)
     }
     onExited: function(code) {
-      if (code !== 0 && root.saving && !layoutWrite.running) root.afterClients("")
+      if (code !== 0) root.afterClients("")
     }
   }
 
@@ -523,6 +571,8 @@ Panel {
 
         Column {
           id: editor
+          // Nothing can be typed into a draft of a layout that was not read.
+          enabled: !root.saving && !root.savedLayout.error
           width: scroll.width
           spacing: Style.space(12)
 
@@ -665,7 +715,8 @@ Panel {
                       onEditingFinished: nameField.keepName()
                       function keepName() {
                         var rows = root.sections[sectionBox.index] && root.sections[sectionBox.index].workspaces
-                        if (rows && rows[nameRow.index]) rows[nameRow.index].name = text
+                        if (!rows || !rows[nameRow.index] || rows[nameRow.index].name === text) return
+                        rows[nameRow.index].name = text
                         root.dirty = true
                         root.editRevision += 1
                       }
@@ -703,7 +754,10 @@ Panel {
                         nameField.keepName()
                         var conflict = Setup.keyConflict(root.liveBinds, key, root.berthNames())
                         var result = Setup.setRowKey(root.sections, sectionBox.index, nameRow.index, key, root.reservedKeyMap)
-                        if (!result.ok) {
+                        if (conflict.kind === "unknown") {
+                          root.setNotice("error.bindsUnreadable", [], true)
+                          root.refreshBinds("refresh")
+                        } else if (!result.ok) {
                           root.showSetupError(result)
                         } else if (conflict.kind === "other") {
                           root.setNotice("error.keyTaken", [{ kind: "key", value: key }, conflict.description], true)
