@@ -418,16 +418,18 @@ end
 -- Prints the layout file, then a dot. Hyprland waits for this and Lua cannot
 -- look at a file without opening it, so the shell checks that it is a regular
 -- file, or a link to one, within the limit. The read stops one byte past the
--- limit, and all of it after a second: a config load has 1.5 in total. The paths
--- come from the environment, never from this text.
-local READ = [[exec timeout -s KILL 1 sh -c '
+-- limit, and after a second: a config load has 1.5 in total. That limit is on
+-- head itself, because a killed shell can leave it waiting with the pipe open.
+-- The outer one is for a disk that does not answer the checks. The paths come
+-- from the environment, never from this text.
+local READ = [[exec timeout -s KILL 1.2 sh -c '
   file=$BERTH_LAYOUT_PATH
   if [ -z "$file" ]; then
     file=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/berth/layout.json
     [ -e "$file" ] || file=$HOME/.config/omarchy/plugins/hamza.berth/layout.json
   fi
   [ -f "$file" ] && [ "$(stat -Lc %s -- "$file")" -le ]] .. MAX_FILE_BYTES .. [[ ] || exit
-  head -c ]] .. MAX_FILE_BYTES + 1 .. [[ -- "$file" && printf .
+  timeout -s KILL 1 head -c ]] .. MAX_FILE_BYTES + 1 .. [[ -- "$file" && printf .
 ' 2>/dev/null]]
 
 -- The layout: BERTH_LAYOUT_PATH if set, else the new file, else the legacy one.

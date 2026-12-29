@@ -126,6 +126,11 @@ async function main() {
   const [swappedShell, swappedLua] = await Promise.all([shellRead(at("normal"), swapped), luaRead(Object.assign({ BERTH_LAYOUT_PATH: at("normal") }, swapped))])
   check(swappedShell.status === "unreadable" && swappedShell.ms < 7000, "shell: a read that blocks after the check is stopped (" + swappedShell.ms + " ms)")
   check(swappedLua.model === "none" && swappedLua.ms < 1500, "Hyprland: a read that blocks after the check is stopped, inside its 1.5 s config limit (" + swappedLua.ms + " ms)")
+  // Some timeouts stop only the command they start, not what that command started.
+  const timeout = spawnSync("bash", ["-c", "type -P timeout"]).stdout.toString().trim()
+  fs.writeFileSync(at("swapped/timeout"), "#!/bin/sh\nexec " + timeout + ' --foreground "$@"\n', { mode: 0o755 })
+  const alone = await luaRead(Object.assign({ BERTH_LAYOUT_PATH: at("normal") }, swapped))
+  check(alone.model === "none" && alone.ms < 1500, "Hyprland: also where timeout does not stop the children (" + alone.ms + " ms)")
 
   // Which file Hyprland reads.
   const home = { HOME: at("home"), XDG_CONFIG_HOME: "" }
