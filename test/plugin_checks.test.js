@@ -59,6 +59,10 @@ for (const file of qmlFiles) {
   check(!hasRawText, file + " uses PlainText instead of raw Text (no AutoText sink)")
 }
 
+// FileView reads the whole file by itself unless preload is off and nobody calls text().
+const views = qmlFiles.flatMap((file) => fs.readFileSync(path.join(root, file), "utf8").match(/FileView \{[^}]*\}/g) || [])
+check(views.length > 0 && views.every((view) => view.includes("preload: false") && !/text\(\)|data\(\)/.test(view)), "a FileView only watches; files are read by BoundedFile's process")
+
 const panel = fs.readFileSync(path.join(root, "SetupPanel.qml"), "utf8")
 check(/id: editor\s[^{]*enabled: !root\.saving && !root\.savedLayout\.error/.test(panel), "the editor is locked while a save runs and until the layout could be read")
 const shown = (panel.match(/"(setup|notice|error|widget)\.[A-Za-z]+"/g) || []).map((key) => key.slice(1, -1))

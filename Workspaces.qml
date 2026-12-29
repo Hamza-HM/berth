@@ -8,6 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "Clients.js" as Clients
 import "Layout.js" as Layout
+import "Reader.js" as Reader
 
 BarWidget {
   id: root
@@ -34,9 +35,6 @@ BarWidget {
   property int seedAttempts: 0
   property var layoutScreens: []
   property int layoutGeneration: 0
-  property bool hasPrimaryLayout: false
-  property string primaryLayoutText: ""
-  property string legacyLayoutText: ""
 
   Commons.Translations {
     id: strings
@@ -213,11 +211,14 @@ BarWidget {
     return windowsFor(String(workspace.name))
   }
 
+  // The legacy file counts only while the new one is missing. A file that cannot
+  // be read changes nothing: the last good layout stays.
   function applyEffectiveLayout() {
-    var content = hasPrimaryLayout ? primaryLayoutText : legacyLayoutText
+    var file = layoutFile.status === "missing" ? legacyLayoutFile : layoutFile
+    if (file.status !== "ok" && file.status !== "missing") return
     var parsed
     try {
-      parsed = JSON.parse(String(content || ""))
+      parsed = JSON.parse(file.text)
     } catch (e) {
       parsed = null
     }
@@ -344,32 +345,18 @@ BarWidget {
     onTriggered: root.requestSeed()
   }
 
-  FileView {
+  BoundedFile {
+    id: layoutFile
     path: root.layoutPath
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      root.hasPrimaryLayout = true
-      root.primaryLayoutText = String(text() || "")
-      root.applyEffectiveLayout()
-    }
-    onLoadFailed: {
-      root.hasPrimaryLayout = false
-      root.primaryLayoutText = ""
-      root.applyEffectiveLayout()
-    }
+    limit: Reader.MAX_LAYOUT_BYTES
+    onLoaded: root.applyEffectiveLayout()
   }
 
-  FileView {
+  BoundedFile {
+    id: legacyLayoutFile
     path: root.legacyLayoutPath
-    watchChanges: false
-    printErrors: false
-    onLoaded: {
-      root.legacyLayoutText = String(text() || "")
-      if (!root.hasPrimaryLayout) root.applyEffectiveLayout()
-    }
-    onLoadFailed: root.legacyLayoutText = ""
+    limit: Reader.MAX_LAYOUT_BYTES
+    onLoaded: if (layoutFile.status === "missing") root.applyEffectiveLayout()
   }
 
   Process {

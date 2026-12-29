@@ -57,7 +57,7 @@ The panel creates `layout.json` or `bindings.lua` if it does not exist. It repla
 
 ## Layout
 
-The panel writes `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/berth/layout.json` (and reads a legacy `~/.config/omarchy/plugins/hamza.berth/layout.json` only while that file does not exist). You can edit `layout.json` directly; both the bar and Hyprland keybindings read it.
+The panel writes `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/berth/layout.json` (and reads a legacy `~/.config/omarchy/plugins/hamza.berth/layout.json` only while that file does not exist). You can edit `layout.json` directly: the bar follows at once, the keys and workspace rules after `hyprctl reload`.
 
 - `model` must appear in the description printed by `hyprctl monitors`.
 - `serial` must match that monitor (all-zero serials match only blank/all-zero serials).
@@ -66,6 +66,8 @@ The panel writes `${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/berth/layout.json` (
 - `make` is a note for you. The matcher does not use it.
 
 Save keeps these fields, `connector`, and each workspace's `name` and `key`. Any other field you add is not kept. A file with a value Berth cannot use, such as a name used twice or with spaces around it, is refused and left as it is.
+
+Berth reads only regular files, or links to them: a layout of at most 1 MiB and a `bindings.lua` of at most 4 MiB. With anything else in their place, the bar keeps the last good layout, Hyprland loads none, and the panel does not save over it.
 
 Two identical panels stay unpinned unless an entry sets `connector` to the port it was bound to. The panel sets it on Save:
 
@@ -131,6 +133,7 @@ node test/layout.test.js
 node test/clients.test.js
 node test/setup.test.js
 node test/writer.test.js
+node test/reader.test.js
 node test/exclusive.test.js
 node test/plugin_checks.test.js
 lua test/layout_test.lua
@@ -141,7 +144,7 @@ omarchy agent look plugin .
 
 ## Dependencies
 
-Berth runs inside Omarchy. It uses the Hyprland tools that ship with Omarchy and installs no other packages. Files are written with Bash, coreutils and `flock` (util-linux). The lock is an empty file, `.hamza.berth.lock`, in `$XDG_RUNTIME_DIR`, or beside the written file when that is not set.
+Berth runs inside Omarchy. It uses the Hyprland tools that ship with Omarchy and installs no other packages. Files are read and written with Bash, coreutils and `flock` (util-linux). The lock is an empty file, `.hamza.berth.lock`, in `$XDG_RUNTIME_DIR`, or beside the written file when that is not set.
 
 ## License
 

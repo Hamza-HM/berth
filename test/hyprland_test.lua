@@ -73,15 +73,15 @@ _G.o = {
   end,
 }
 
-local real_getenv = os.getenv
-os.getenv = function(name)
-  if name == "BERTH_LAYOUT_PATH" then return tmp_layout end
-  return real_getenv(name)
+local real_popen = io.popen
+local reads = 0
+io.popen = function(command, mode)
+  reads = reads + 1
+  return real_popen("export BERTH_LAYOUT_PATH=" .. tmp_layout .. "\n" .. command, mode)
 end
 
 dofile(dir .. "../hyprland.lua")
 
-os.getenv = real_getenv
 os.remove(tmp_layout)
 
 local failed = 0
@@ -99,6 +99,11 @@ check(rules[1].workspace == "name:web" and rules[1].monitor == "DP-1" and rules[
 check(rules[2].workspace == "name:dev" and rules[2].default == false, "non-home workspace rule sets default=false")
 
 check(type(hooks["monitor.added"]) == "function" and type(hooks["monitor.removed"]) == "function", "monitor hotplug hooks are registered")
+
+-- A callback has 50 ms in Hyprland, so it uses the layout read at load.
+rules = {}
+hooks["monitor.added"]()
+check(#rules == 5 and reads == 1, "a new monitor gets its rules without reading the file again")
 
 -- All top-row keys code:10..code:19 must unbind SUPER, SUPER+SHIFT, and SUPER+SHIFT+ALT.
 for _, code in ipairs({ "code:10", "code:12", "code:19" }) do
