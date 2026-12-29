@@ -25,8 +25,12 @@ local function live_monitors()
   return list
 end
 
+-- Read once per config load. A monitor event has 50 ms in Hyprland, too little
+-- to wait for a file, and the keys follow the file only on a reload anyway.
+local layout = berth.read_default()
+
 local function berth_plan()
-  return berth.assign(berth.read_default(), live_monitors())
+  return berth.assign(layout, live_monitors())
 end
 
 local function apply_workspace_rules(plan)

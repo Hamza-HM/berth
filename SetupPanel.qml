@@ -9,6 +9,7 @@ import qs.Ui
 import "Layout.js" as Layout
 import "Setup.js" as Setup
 import "Exclusive.js" as Exclusive
+import "Reader.js" as Reader
 
 Panel {
   id: root
@@ -206,10 +207,6 @@ Panel {
     else if (noticeKey === "error.fileBroken" || noticeKey === "error.fileUnreadable") clearNotice()
   }
 
-  function readFailure(error) {
-    return error === FileViewError.FileNotFound ? "missing" : "unreadable"
-  }
-
   function savedRows() {
     var rows = []
     draftEntries.forEach(function(entry) {
@@ -362,54 +359,35 @@ Panel {
     bindingsWrite.running = true
   }
 
-  FileView {
+  BoundedFile {
     id: layoutFile
     path: root.layoutPath
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
+    limit: Reader.MAX_LAYOUT_BYTES
     onLoaded: {
-      root.layoutStatus = "ok"
-      root.layoutText = String(text() || "")
-      root.layoutRead()
-    }
-    onLoadFailed: function(error) {
-      root.layoutStatus = root.readFailure(error)
-      root.layoutText = ""
+      root.layoutStatus = status
+      root.layoutText = text
       root.layoutRead()
     }
   }
 
-  FileView {
+  BoundedFile {
     id: legacyLayoutFile
     path: root.legacyLayoutPath
-    watchChanges: false
-    printErrors: false
+    limit: Reader.MAX_LAYOUT_BYTES
     onLoaded: {
-      root.legacyStatus = "ok"
-      root.legacyText = String(text() || "")
-      if (root.layoutStatus === "missing") root.layoutRead()
-    }
-    onLoadFailed: function(error) {
-      root.legacyStatus = root.readFailure(error)
-      root.legacyText = ""
+      root.legacyStatus = status
+      root.legacyText = text
       if (root.layoutStatus === "missing") root.layoutRead()
     }
   }
 
-  FileView {
+  BoundedFile {
     id: bindingsFile
     path: root.bindingsPath
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
+    limit: Reader.MAX_BINDINGS_BYTES
     onLoaded: {
-      root.bindingsStatus = "ok"
-      root.bindingsText = String(text() || "")
-    }
-    onLoadFailed: function(error) {
-      root.bindingsStatus = root.readFailure(error)
-      root.bindingsText = ""
+      root.bindingsStatus = status
+      root.bindingsText = text
     }
   }
 
@@ -417,7 +395,7 @@ Panel {
     id: layoutWrite
     property string token: ""
     property string payload: ""
-    command: ["bash", "-c", Setup.fileWrite, "berth-write", root.layoutPath, token, payload]
+    command: Setup.writeCommand(root.layoutPath, token, payload, Reader.MAX_LAYOUT_BYTES)
     onExited: function(code) { root.finishSave(code) }
   }
 
@@ -425,7 +403,7 @@ Panel {
     id: bindingsWrite
     property string token: ""
     property string payload: ""
-    command: ["bash", "-c", Setup.fileWrite, "berth-write", root.bindingsPath, token, payload]
+    command: Setup.writeCommand(root.bindingsPath, token, payload, Reader.MAX_BINDINGS_BYTES)
     onExited: function(code) {
       root.confirming = false
       if (code !== 0) {

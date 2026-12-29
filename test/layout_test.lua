@@ -102,13 +102,13 @@ local dirty = berth.normalize({
 check(#dirty[1].names == 2 and dirty[1].names[1] == "ok" and dirty[1].names[2] == "plain", "invalid workspace names are dropped")
 check(dirty[1].keys[2] == "", "invalid keys are cleared during normalization")
 
-local example = berth.read((arg[0]:match("(.*/)") or "./") .. "../layout.example.json")
+local example_file = assert(io.open((arg[0]:match("(.*/)") or "./") .. "../layout.example.json"))
+local example = berth.decode(example_file:read("a"))
+example_file:close()
 local example_plan = berth.assign(example, {
   { name = "DP-1", description = "Example Maker Panel SERIAL", serial = "SERIAL" },
 })
 check(example_plan.owner.main == "DP-1", "the example layout binds its home workspace")
-
-check(berth.path():match("/omarchy/berth/layout%.json$") ~= nil, "config path lives outside the plugin folder")
 
 -- Same rules as Layout.js (see test/layout.test.js).
 local parity = berth.normalize({
@@ -125,6 +125,27 @@ check(
   table.concat(parity[1].names, ",") == table.concat({ "constructor", "__proto__", ("界"):rep(40), ("🚀"):rep(20), "wide" }, ","),
   "names follow the same limit as JavaScript"
 )
+
+-- Trimming matches JavaScript at both ends and leaves the middle alone.
+local trimmed = berth.normalize({ screens = { { model = " \t\u{feff}a \u{2003} b\u{1680}\n\u{a0} ", workspaces = { " \u{3000} ", "\u{a0}", "é", "x " } } } })
+check(trimmed[1].model == "a \u{2003} b" and table.concat(trimmed[1].names, ",") == "é,x", "spaces are trimmed at the ends only")
+
+-- No way to read the file: no layout, and never an error in the user's config.
+local real_io = io
+local broken_pipe = { read = function() error("read") end, close = function() end }
+for what, fake in pairs({
+  ["without io"] = false,
+  ["without io.popen"] = {},
+  ["when io.popen fails"] = { popen = function() return nil, "no memory" end },
+  ["when io.popen throws"] = { popen = function() error("not supported") end },
+  ["when the pipe fails"] = { popen = function() return broken_pipe end },
+  ["when the pipe is empty"] = { popen = function() return { read = function() end, close = function() end } end },
+}) do
+  io = fake or nil
+  local ok, result = pcall(berth.read_default)
+  io = real_io
+  check(ok and type(result) == "table" and #result.screens == 0, "there is no layout " .. what)
+end
 
 if failed > 0 then
   os.exit(1)

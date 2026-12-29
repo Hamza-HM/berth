@@ -381,6 +381,11 @@ const here = [port("DP-1"), port("DP-2")]
 check(setup.screensToken(here) === setup.screensToken([Object.assign({}, here[1], { x: 50 }), here[0]]), "moving screens around is not a change of screens")
 check(setup.screensToken(here) !== setup.screensToken([here[0]]) && setup.screensToken(here) !== setup.screensToken([here[0], Object.assign({}, here[1], { serial: "7" })]), "a screen plugged in, out or swapped is")
 
+// A block comment that never ends hides the rest, and is scanned only once.
+const openComments = "--[[\n".repeat(200000)
+const scanStarted = Date.now()
+check(!setup.bindingsInstalled(openComments + setup.withBindings("")) && Date.now() - scanStarted < 2000, "a file of unclosed comments is scanned in time")
+
 if (failed) {
   console.error(failed + " failed")
   process.exit(1)

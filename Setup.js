@@ -32,14 +32,19 @@ var bindingsSnippet = [
 // Writes $3 to $1, only while the file is still what $2 says was read: its md5,
 // or "missing". Exit 3: it is not, and nothing was written. A symlink stays and
 // its target is written; the rename keeps the file whole if this is interrupted.
-// The lock keeps two Berth writers from passing the check together.
+// The lock keeps two Berth writers from passing the check together. The old file
+// is read only if it is a regular file of at most $4 bytes, and never past that.
+// A read that fails is not the same file, whatever it printed.
 var fileWrite = [
-  'token=$2',
+  'set -o pipefail',
+  'token=$2 limit=$4',
   'file=$(realpath -m -- "$1") || exit 1',
   'same() {',
-  '  if [[ -e $file || -L $file ]]; then [[ $(md5sum < "$file") == "$token  -" ]]; else [[ $token == missing ]]; fi',
+  '  if [[ ! -e $file && ! -L $file ]]; then [[ $token == missing ]]; return; fi',
+  '  local sum',
+  '  sum=$(head -c "$((limit + 1))" -- "$file" | md5sum) && [[ $sum == "$token  -" ]]',
   '}',
-  '[[ ! -e $file || ( -f $file && -r $file && -w $file ) ]] || exit 1',
+  '[[ ! -e $file || ( -f $file && -r $file && -w $file && $(stat -Lc %s -- "$file") -le $limit ) ]] || exit 1',
   'same || exit 3',
   'mkdir -p -- "${file%/*}" || exit 1',
   'exec 9>> "${XDG_RUNTIME_DIR:-${file%/*}}/.hamza.berth.lock" && flock -w 5 9 || exit 1',
@@ -50,6 +55,12 @@ var fileWrite = [
   'same || exit 3',
   'mv -fT -- "$tmp" "$file"'
 ].join("\n")
+
+// The time limit is for a file replaced by a FIFO after the checks, or a disk
+// that does not answer. The lock may take 5 of the 10 seconds.
+function writeCommand(path, token, payload, limit) {
+  return ["timeout", "10", "bash", "-c", fileWrite, "berth-write", path, token, payload, String(limit)]
+}
 
 // What fileWrite compares with. status: "ok", "missing", "unreadable", "unread".
 function fileToken(status, text, md5) {
@@ -262,7 +273,8 @@ function keyLabel(key, numpadTemplate, clickOnlyLabel) {
 }
 
 function bindingsInstalled(text) {
-  var code = String(text || "").replace(/--\[\[[\s\S]*?\]\]|--.*/g, "")
+  // An unclosed block comment runs to the end, in one pass.
+  var code = String(text || "").replace(/--\[\[[\s\S]*?(?:\]\]|$)|--.*/g, "")
   return code.indexOf("plugins/hamza.berth/hyprland.lua") !== -1
 }
 
